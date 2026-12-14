@@ -1,0 +1,10 @@
+[package]
+name = "wfd-core"
+description = "Sans-IO Wi-Fi Display (Miracast) sink protocol core: RTSP codec, WFD parameters and the M1-M16 state machine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+thiserror.workspace = true

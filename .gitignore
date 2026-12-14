@@ -1,0 +1,29 @@
+# Build output
+/target
+/build
+/dist
+**/*.rs.bk
+/android/**/build
+/android/.gradle
+
+# Flatpak build output
+/packaging/flatpak/.flatpak-builder
+/packaging/flatpak/build-dir
+/packaging/flatpak/repo
+*.flatpak
+
+# Packages and signing keys: never commit these
+*.apk
+*.aab
+*.msix
+*.keystore
+*.jks
+*.pfx
+*.p12
+*.pem
+.env*
+
+# Private working notes
+/HANDOFF-*.md
+/.claude
+CLAUDE.local.md

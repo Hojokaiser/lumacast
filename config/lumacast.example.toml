@@ -1,0 +1,42 @@
+# Lumacast receiver configuration  ->  /etc/lumacast/lumacast.toml
+
+[receiver]
+# Shown in Windows "Cast" (Win+K)
+name = "Living Room TV"
+
+[video]
+max_resolution = "1080p"     # "720p" | "1080p"
+max_fps = 60
+latency_ms = 80              # lower = less lag, higher = smoother on weak Wi-Fi
+sink = "autovideosink"       # e.g. "kmssink" for a headless TV box, "waylandsink"
+# custom_pipeline = "udpsrc port={port} caps=application/x-rtp ! rtpjitterbuffer latency={latency} ! rtpmp2tdepay ! decodebin ! autovideosink"
+
+[audio]
+enabled = true
+sink = "autoaudiosink"
+
+[input]
+uibc = true                  # control the PC with the receiver's keyboard and mouse
+
+[network]
+mice = true                  # Miracast over the LAN: the receiver never leaves your Wi-Fi
+mdns = true
+rtp_port = 1028
+
+[wifi]
+p2p_advertise = true         # Win+K discovery. Linux: needs wpa_supplicant started with -u (D-Bus)
+interface = "wlan0"
+p2p_interface = "p2p-dev-wlan0"
+pin_group_channel = false    # true = advertise on [wifi.radio] channel (needs multi-channel adapter while on Wi-Fi)
+# advertise_ip = "192.168.1.50"   # default: address of the default route
+advertise_mode = "listen"    # "listen" (probe responses only) | "group" (also beacons, needs STA+GO concurrency)
+listen_period_ms = 500       # time on the P2P listen channel...
+listen_interval_ms = 2000    # ...per interval; the rest stays with your router
+
+# Radio for the Wi-Fi Direct fallback. With MICE, streaming uses your router instead.
+[wifi.radio]
+band = "5ghz"                # "2.4ghz" | "5ghz" | "6ghz"
+channel = 36                 # remove for automatic
+generation = "wifi6"         # "wifi4" | "wifi5" | "wifi6" | "wifi7"
+width = "80mhz"              # "20mhz" | "40mhz" | "80mhz" | "160mhz" | "320mhz"
+country = "US"               # set your regulatory country

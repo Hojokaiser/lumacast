@@ -1,0 +1,27 @@
+<!--
+  Windows Sandbox for trying the Lumacast MSIX on a throwaway Windows.
+  Double-click this file (needs the "Windows Sandbox" feature). It maps dist\ read-only
+  to C:\Lumacast and installs the unsigned test package with Add-AppxPackage -AllowUnsigned.
+  A PowerShell window stays open with the result; then start Lumacast from the Start menu.
+  Change HostFolder if the project is somewhere else.
+
+  The sandbox has no Wi-Fi and sits behind NAT, so it checks install, start, the UI,
+  the firewall rules and uninstall. Win + K and casting need a real PC.
+-->
+<Configuration>
+  <VGpu>Enable</VGpu>
+  <Networking>Enable</Networking>
+  <AudioInput>Disable</AudioInput>
+  <VideoInput>Disable</VideoInput>
+  <ClipboardRedirection>Enable</ClipboardRedirection>
+  <MappedFolders>
+    <MappedFolder>
+      <HostFolder>D:\Installs\VSProjects\lumacast\dist</HostFolder>
+      <SandboxFolder>C:\Lumacast</SandboxFolder>
+      <ReadOnly>true</ReadOnly>
+    </MappedFolder>
+  </MappedFolders>
+  <LogonCommand>
+    <Command>powershell.exe -NoExit -ExecutionPolicy Bypass -Command "Get-ChildItem C:\Lumacast\*.msix | ForEach-Object { Write-Host Installing $_.Name; Add-AppxPackage -AllowUnsigned -Path $_.FullName }; Get-AppxPackage *lumacast* | Format-List Name, Version, InstallLocation"</Command>
+  </LogonCommand>
+</Configuration>

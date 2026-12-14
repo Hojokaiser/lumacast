@@ -1,0 +1,11 @@
+[package]
+name = "wifi-config"
+description = "Radio settings model for the receiver: band, channel, Wi-Fi generation, width; validation and wpa_supplicant P2P settings"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true

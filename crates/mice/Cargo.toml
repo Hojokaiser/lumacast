@@ -1,0 +1,10 @@
+[package]
+name = "mice"
+description = "Miracast over Infrastructure (MS-MICE) message codec and discovery helpers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+thiserror.workspace = true

@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MSIX manifest for the Microsoft Store. build-msix.ps1 fills in the @...@ values.
+  For local tests it uses an unsigned test publisher (the OID marks the package as unsigned,
+  installable with Add-AppxPackage -AllowUnsigned). For the Store, pass the Identity Name,
+  Publisher and Publisher display name from Partner Center; the Store signs the package.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  xmlns:desktop2="http://schemas.microsoft.com/appx/manifest/desktop/windows10/2"
+  IgnorableNamespaces="uap rescap desktop2">
+
+  <Identity Name="@IDENTITY_NAME@" Publisher="@PUBLISHER@" Version="@VERSION@" ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>LunaCast</DisplayName>
+    <PublisherDisplayName>@PUBLISHER_DISPLAY_NAME@</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <Description>Miracast receiver: cast from Windows (Win + K), Linux and Android without leaving your Wi-Fi.</Description>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application Id="Lumacast" Executable="lumacast.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="LunaCast"
+        Description="Miracast receiver"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png" />
+    </Application>
+  </Applications>
+
+  <Extensions>
+    <!-- Inbound from the local network: MICE (TCP 7250), RTP video (UDP 1028), mDNS (UDP 5353).
+         Private and domain networks only: on a network Windows calls Public, mark it Private. -->
+    <desktop2:Extension Category="windows.firewallRules">
+      <desktop2:FirewallRules Executable="lumacast.exe">
+        <desktop2:Rule Direction="in" IPProtocol="TCP" LocalPortMin="7250" LocalPortMax="7250" Profile="domainAndPrivate" />
+        <desktop2:Rule Direction="in" IPProtocol="UDP" LocalPortMin="1028" LocalPortMax="1028" Profile="domainAndPrivate" />
+        <desktop2:Rule Direction="in" IPProtocol="UDP" LocalPortMin="5353" LocalPortMax="5353" Profile="domainAndPrivate" />
+      </desktop2:FirewallRules>
+    </desktop2:Extension>
+  </Extensions>
+
+  <Capabilities>
+    <Capability Name="privateNetworkClientServer" />
+    <rescap:Capability Name="runFullTrust" />
+    <DeviceCapability Name="wiFiControl" />
+  </Capabilities>
+</Package>

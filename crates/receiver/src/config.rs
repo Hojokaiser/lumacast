@@ -1,0 +1,299 @@
+use std::net::Ipv4Addr;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
+use tracing::warn;
+use wfd_core::{SinkConfig, VideoLimits};
+use wifi_config::RadioSettings;
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Config {
+    pub receiver: Receiver,
+    pub video: Video,
+    pub audio: Audio,
+    pub input: Input,
+    pub network: Network,
+    pub wifi: Wifi,
+    pub ui: Ui,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Ui {
+    /// Start full screen (always full screen on Android TV).
+    pub fullscreen: bool,
+    /// Start with the device/session.
+    pub start_on_boot: bool,
+    /// Linux: the one-time password prompt for phone casting was already shown on its own.
+    pub phones_asked: bool,
+}
+
+impl Default for Ui {
+    fn default() -> Self {
+        Self { fullscreen: false, start_on_boot: true, phones_asked: false }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Receiver {
+    /// Name shown in the Windows "Cast" / Win+K list.
+    pub name: String,
+}
+
+impl Default for Receiver {
+    fn default() -> Self {
+        Self { name: "LunaCast".into() }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Resolution {
+    #[serde(rename = "720p")]
+    P720,
+    #[serde(rename = "1080p")]
+    P1080,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Video {
+    pub max_resolution: Resolution,
+    pub max_fps: u8,
+    /// RTP jitter buffer in milliseconds; lower = less lag, higher = smoother on bad Wi-Fi.
+    pub latency_ms: u32,
+    pub sink: String,
+    /// Full gst-launch pipeline override. `{port}` and `{latency}` are substituted.
+    pub custom_pipeline: Option<String>,
+    /// GStreamer launcher binary.
+    pub launcher: String,
+}
+
+impl Default for Video {
+    fn default() -> Self {
+        Self {
+            max_resolution: Resolution::P1080,
+            max_fps: 60,
+            latency_ms: 80,
+            sink: "autovideosink".into(),
+            custom_pipeline: None,
+            launcher: "gst-launch-1.0".into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Audio {
+    pub enabled: bool,
+    pub sink: String,
+}
+
+impl Default for Audio {
+    fn default() -> Self {
+        Self { enabled: true, sink: "autoaudiosink".into() }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Input {
+    /// Offer keyboard/mouse control of the PC from the receiver (UIBC).
+    pub uibc: bool,
+}
+
+impl Default for Input {
+    fn default() -> Self {
+        Self { uibc: true }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Network {
+    /// Accept Miracast over Infrastructure (streams over the LAN, Wi-Fi stays connected).
+    pub mice: bool,
+    /// Publish `_display._tcp` over mDNS.
+    pub mdns: bool,
+    pub rtp_port: u16,
+}
+
+impl Default for Network {
+    fn default() -> Self {
+        Self { mice: true, mdns: true, rtp_port: 1028 }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Wifi {
+    /// Advertise over Wi-Fi P2P so Windows lists the receiver in Win+K
+    /// (Linux: wpa_supplicant started with `-u`; Windows: the PC's Wi-Fi Direct; Android TV: the helper).
+    pub p2p_advertise: bool,
+    /// Wireless interface managed by wpa_supplicant, e.g. `wlan0`.
+    pub interface: String,
+    /// wpa_supplicant P2P device interface used by `wpa_cli`, e.g. `p2p-dev-wlan0`.
+    pub p2p_interface: String,
+    /// Start the advertising group on `[wifi.radio]`'s channel. Off = let wpa_supplicant
+    /// choose, which follows the router's channel on single-channel adapters.
+    pub pin_group_channel: bool,
+    /// IPv4 address announced to Windows. Unset = the address of the default route.
+    pub advertise_ip: Option<Ipv4Addr>,
+    pub advertise_mode: AdvertiseMode,
+    /// `listen` mode: be on the listen channel this long...
+    pub listen_period_ms: u32,
+    /// ...out of every this many milliseconds (the rest stays with the router).
+    pub listen_interval_ms: u32,
+    pub radio: RadioSettings,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AdvertiseMode {
+    /// Answer P2P probe requests from the P2P device (no group, least impact on Wi-Fi).
+    Listen,
+    /// Also run an autonomous P2P group so the extension is in Beacons too.
+    Group,
+}
+
+impl Default for Wifi {
+    fn default() -> Self {
+        Self {
+            p2p_advertise: true,
+            interface: "wlan0".into(),
+            p2p_interface: "p2p-dev-wlan0".into(),
+            pin_group_channel: false,
+            advertise_ip: None,
+            advertise_mode: AdvertiseMode::Listen,
+            listen_period_ms: 500,
+            listen_interval_ms: 2000,
+            radio: RadioSettings::default(),
+        }
+    }
+}
+
+impl Config {
+    pub fn sink_config(&self) -> SinkConfig {
+        let (max_width, max_height) = match self.video.max_resolution {
+            Resolution::P720 => (1280, 720),
+            Resolution::P1080 => (1920, 1080),
+        };
+        SinkConfig {
+            rtp_port: self.network.rtp_port,
+            video: VideoLimits { max_width, max_height, max_fps: self.video.max_fps, allow_interlaced: false },
+            audio: self.audio.enabled,
+            uibc: self.input.uibc,
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn system_config_path() -> PathBuf {
+    PathBuf::from("/etc/lumacast/lumacast.toml")
+}
+
+/// Windows: `%ProgramData%\Lumacast\lumacast.toml`.
+#[cfg(windows)]
+fn system_config_path() -> PathBuf {
+    let base = std::env::var_os("ProgramData").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"));
+    base.join("Lumacast").join("lumacast.toml")
+}
+
+#[cfg(not(windows))]
+fn user_config_path() -> Option<PathBuf> {
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?;
+    Some(base.join("lumacast").join("lumacast.toml"))
+}
+
+/// Windows: `%APPDATA%\Lumacast\lumacast.toml`.
+#[cfg(windows)]
+fn user_config_path() -> Option<PathBuf> {
+    let base = std::env::var_os("APPDATA").map(PathBuf::from).filter(|p| p.is_absolute())?;
+    Some(base.join("Lumacast").join("lumacast.toml"))
+}
+
+/// The user's config if it exists, else the system config if it exists, else the
+/// user path (which `write_default_if_missing` can create). Inside Flatpak
+/// `XDG_CONFIG_HOME` is `~/.var/app/<app id>/config`.
+pub fn default_path() -> PathBuf {
+    let user = user_config_path();
+    if let Some(p) = user.as_ref().filter(|p| p.exists()) {
+        return p.clone();
+    }
+    let system = system_config_path();
+    if system.exists() {
+        return system;
+    }
+    user.unwrap_or(system)
+}
+
+/// Writes the default config on first run so users have a file to edit.
+pub fn write_default_if_missing(path: &Path) {
+    if path.exists() {
+        return;
+    }
+    let result = (|| -> Result<()> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let text = format!(
+            "# Lumacast configuration (created on first run)\n\n{}",
+            toml::to_string_pretty(&Config::default())?
+        );
+        std::fs::write(path, text)?;
+        Ok(())
+    })();
+    match result {
+        Ok(()) => tracing::info!(path = %path.display(), "wrote default config"),
+        Err(e) => warn!(path = %path.display(), error = %e, "could not write default config"),
+    }
+}
+
+impl Config {
+    /// Writes the config (used by the Settings screen).
+    pub fn save(&self, path: &Path) -> Result<()> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let text = format!("# Lumacast configuration\n\n{}", toml::to_string_pretty(self)?);
+        std::fs::write(path, text).with_context(|| format!("writing {}", path.display()))
+    }
+}
+
+pub fn load(path: &Path) -> Result<Config> {
+    if !path.exists() {
+        warn!(path = %path.display(), "config file not found, using defaults");
+        return Ok(Config::default());
+    }
+    let text = std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+    let cfg: Config = toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
+    cfg.wifi.radio.validate().context("invalid [wifi.radio] settings")?;
+    Ok(cfg)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_config_roundtrips_through_toml() {
+        let text = toml::to_string_pretty(&Config::default()).unwrap();
+        assert!(text.contains("band = \"5ghz\""), "{text}");
+        assert!(text.contains("generation = \"wifi6\""));
+        assert!(text.contains("width = \"80mhz\""));
+        let back: Config = toml::from_str(&text).unwrap();
+        assert_eq!(back.wifi.radio, RadioSettings::default());
+    }
+
+    #[test]
+    fn example_config_parses() {
+        let text = include_str!("../../../config/lumacast.example.toml");
+        let cfg: Config = toml::from_str(text).unwrap();
+        cfg.wifi.radio.validate().unwrap();
+    }
+}

@@ -1,0 +1,56 @@
+id: io.github.lumacast.Lumacast
+runtime: org.freedesktop.Platform
+runtime-version: '25.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: lumacast
+
+finish-args:
+  # Miracast over the LAN: TCP 7250 (MICE), RTSP to the source, RTP on UDP, mDNS.
+  - --share=network
+  - --share=ipc
+  # Video window and audio while a PC is casting.
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  - --device=dri
+  # Wi-Fi P2P advertising through the host's wpa_supplicant (see packaging/dbus).
+  - --system-talk-name=fi.w1.wpa_supplicant1
+  # Phones (classic Miracast): NetworkManager forms the Wi-Fi Direct group and its addresses.
+  - --system-talk-name=org.freedesktop.NetworkManager
+  # One-time "Phones & Win + K" setup: runs pkexec on the host to install a D-Bus policy
+  # for wpa_supplicant (see crates/receiver/src/linux_setup.rs). Only used when the user turns it on.
+  - --talk-name=org.freedesktop.Flatpak
+
+# H.264/AAC decoding comes from the runtime's own codecs-extra extension
+# (org.freedesktop.Platform.codecs-extra//25.08-extra), which Flatpak installs with the runtime.
+
+modules:
+  - name: lumacast
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin
+      env:
+        CARGO_HOME: /run/build/lumacast/cargo
+        CARGO_NET_OFFLINE: 'true'
+    build-commands:
+      - cargo --offline fetch --manifest-path Cargo.toml --verbose
+      # The TV-style app (shared UI with the Android TV APK), plus the headless receiver.
+      - cargo --offline build --release --locked -p lumacast -p lumacastd
+      - install -Dm755 target/release/lumacast /app/bin/lumacast
+      - install -Dm755 target/release/lumacastd /app/bin/lumacastd
+      - install -Dm644 packaging/flatpak/io.github.lumacast.Lumacast.desktop -t /app/share/applications/
+      - install -Dm644 packaging/flatpak/io.github.lumacast.Lumacast.metainfo.xml -t /app/share/metainfo/
+      - install -Dm644 packaging/flatpak/io.github.lumacast.Lumacast.svg -t /app/share/icons/hicolor/scalable/apps/
+      - install -Dm644 config/lumacast.example.toml -t /app/share/lumacast/
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - target
+          - packaging/flatpak/.flatpak-builder
+          - packaging/flatpak/build-dir
+          - packaging/flatpak/repo
+          - packaging/flatpak/lumacast.flatpak
+      - cargo-sources.json

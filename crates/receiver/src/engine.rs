@@ -1,0 +1,421 @@
+//! The receiver engine: advertising, MICE listener (TCP 7250) and the WFD session
+//! it starts, per [MS-MICE] 3.1, with status reports for a UI.
+//!
+//! Per connection:
+//! * Socket Connected: wait for SOURCE_READY, under the 30 s Session Establishment Timer.
+//! * SOURCE_READY: connect back to the source's RTSP port (failure = tear down).
+//! * Streaming: run RTSP while watching port 7250. STOP_PROJECTION or a lost 7250
+//!   connection ends the stream, and the end of RTSP closes port 7250.
+//! * Local disconnect: send STOP_PROJECTION, then close (3.1.4).
+//! * Anything unexpected tears the 7250 connection down.
+
+// Windows uses Windows' own receiver (windows_receiver.rs) instead of this code path.
+#![cfg_attr(windows, allow(dead_code))]
+
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::{bail, Context, Result};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::tcp::OwnedReadHalf;
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::{mpsc, oneshot, Mutex, Notify};
+use tokio::task::JoinHandle;
+use tracing::{debug, info, warn};
+use wfd_core::{rtsp, AudioCodec, Event, State as SinkState, VideoMode, WfdSink};
+
+use crate::config::Config;
+use crate::discovery;
+use crate::media::{MediaBackend, MediaSession};
+
+const SESSION_ESTABLISHMENT_TIMEOUT: Duration = Duration::from_secs(30);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Status {
+    Starting,
+    Ready {
+        name: String,
+        address: Option<String>,
+        last_error: Option<String>,
+    },
+    /// `step`: 0 = source found, 1 = agreeing on formats, 2 = starting the stream.
+    Connecting { source: String, step: u8 },
+    Casting(CastInfo),
+    /// The engine could not run at all (e.g. port 7250 is in use).
+    Failed(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CastInfo {
+    pub source: String,
+    pub video: Option<VideoMode>,
+    pub audio: Option<AudioCodec>,
+    pub uibc: bool,
+}
+
+pub type StatusFn = Arc<dyn Fn(Status) + Send + Sync>;
+
+pub struct Engine {
+    task: JoinHandle<()>,
+    disconnect: Arc<Notify>,
+    stop: Option<oneshot::Sender<()>>,
+    direct: mpsc::UnboundedSender<DirectSource>,
+}
+
+/// A source reached over Wi-Fi Direct (a phone): no MICE, connect straight to its RTSP port.
+#[derive(Debug, Clone)]
+pub struct DirectSource {
+    pub name: String,
+    pub rtsp: SocketAddr,
+}
+
+impl Engine {
+    /// Starts the engine on the current tokio runtime.
+    pub fn start(cfg: Arc<Config>, media: Arc<dyn MediaBackend>, status: StatusFn) -> Self {
+        let disconnect = Arc::new(Notify::new());
+        let (stop_tx, stop_rx) = oneshot::channel();
+        let (direct, direct_rx) = mpsc::unbounded_channel();
+        // Linux: the Wi-Fi Direct code hands phones to this engine.
+        discovery::set_direct_sink(direct.clone());
+        // Windows: its own Miracast receiver does discovery and the connection (see windows_receiver).
+        #[cfg(windows)]
+        let task = {
+            drop(direct_rx);
+            tokio::spawn(crate::windows_receiver::run(cfg, media, status, disconnect.clone(), stop_rx))
+        };
+        #[cfg(not(windows))]
+        let task = tokio::spawn(run(cfg, media, status, disconnect.clone(), stop_rx, direct_rx));
+        Self { task, disconnect, stop: Some(stop_tx), direct }
+    }
+
+    /// Casts from a source that set up a Wi-Fi Direct group with us (Android: the helper
+    /// reports the phone's address once the group is up).
+    pub fn cast_from(&self, source: DirectSource) {
+        let _ = self.direct.send(source);
+    }
+
+    /// Ends the current projection from the receiver side.
+    pub fn disconnect(&self) {
+        self.disconnect.notify_waiters();
+    }
+
+    /// Stops advertising and listening; waits until everything is shut down.
+    pub async fn stop(mut self) {
+        if let Some(tx) = self.stop.take() {
+            let _ = tx.send(());
+        }
+        let _ = self.task.await;
+    }
+}
+
+pub(crate) fn ready(cfg: &Config, last_error: Option<String>) -> Status {
+    Status::Ready {
+        name: cfg.receiver.name.clone(),
+        address: discovery::default_route_ipv4().map(|ip| ip.to_string()),
+        last_error,
+    }
+}
+
+async fn run(
+    cfg: Arc<Config>,
+    media: Arc<dyn MediaBackend>,
+    status: StatusFn,
+    disconnect: Arc<Notify>,
+    stop: oneshot::Receiver<()>,
+    direct: mpsc::UnboundedReceiver<DirectSource>,
+) {
+    status(Status::Starting);
+    let advertiser = match discovery::start(&cfg).await {
+        Ok(a) => Some(a),
+        Err(e) => {
+            warn!(error = format!("{e:#}"), "advertising failed; Windows may not list this receiver");
+            None
+        }
+    };
+    let result = tokio::select! {
+        r = serve(cfg.clone(), media, status.clone(), disconnect, direct) => r,
+        _ = stop => Ok(()),
+    };
+    if let Err(e) = result {
+        warn!(error = format!("{e:#}"), "receiver stopped");
+        status(Status::Failed(format!("{e:#}")));
+    }
+    if let Some(a) = advertiser {
+        a.shutdown().await;
+    }
+}
+
+async fn serve(
+    cfg: Arc<Config>,
+    media: Arc<dyn MediaBackend>,
+    status: StatusFn,
+    disconnect: Arc<Notify>,
+    mut direct: mpsc::UnboundedReceiver<DirectSource>,
+) -> Result<()> {
+    let listener = TcpListener::bind(("0.0.0.0", mice::MICE_PORT))
+        .await
+        .with_context(|| format!("port {} is not available", mice::MICE_PORT))?;
+    info!(name = %cfg.receiver.name, port = mice::MICE_PORT, "waiting for Miracast sources");
+    status(ready(&cfg, None));
+
+    let active: Arc<Mutex<Option<JoinHandle<()>>>> = Arc::default();
+    loop {
+        let (stream, peer) = tokio::select! {
+            accepted = listener.accept() => accepted?,
+            Some(src) = direct.recv() => {
+                info!(source = %src.name, rtsp = %src.rtsp, "Wi-Fi Direct source");
+                let (cfg, media, status, disconnect) = (cfg.clone(), media.clone(), status.clone(), disconnect.clone());
+                let handle = tokio::spawn(async move {
+                    let last_error = handle_direct(src, &cfg, media, &status, &disconnect)
+                        .await
+                        .err()
+                        .map(|e| {
+                            warn!(error = format!("{e:#}"), "Wi-Fi Direct cast ended");
+                            format!("{e:#}")
+                        });
+                    status(ready(&cfg, last_error));
+                });
+                if let Some(old) = active.lock().await.replace(handle) {
+                    old.abort();
+                }
+                continue;
+            }
+        };
+        info!(%peer, "MICE connection");
+        let (cfg, media, status, disconnect) = (cfg.clone(), media.clone(), status.clone(), disconnect.clone());
+        let handle = tokio::spawn(async move {
+            let result = handle_connection(stream, peer, &cfg, media, &status, &disconnect).await;
+            let last_error = match result {
+                Ok(()) => {
+                    info!(%peer, "MICE connection closed");
+                    None
+                }
+                Err(e) => {
+                    warn!(%peer, error = format!("{e:#}"), "MICE connection torn down");
+                    Some(format!("{e:#}"))
+                }
+            };
+            status(ready(&cfg, last_error));
+        });
+        // 3.1.5.2: one connection at a time; the newest source wins (allowed by the spec).
+        if let Some(old) = active.lock().await.replace(handle) {
+            old.abort();
+        }
+    }
+}
+
+struct MiceReader {
+    rd: OwnedReadHalf,
+    decoder: mice::Decoder,
+    buf: [u8; 4096],
+}
+
+impl MiceReader {
+    /// Next message, or `None` when the source closed the connection. Cancel-safe.
+    async fn next(&mut self) -> Result<Option<mice::Message>> {
+        loop {
+            if let Some(msg) = self.decoder.next_message()? {
+                return Ok(Some(msg));
+            }
+            let n = self.rd.read(&mut self.buf).await?;
+            if n == 0 {
+                return Ok(None);
+            }
+            self.decoder.push(&self.buf[..n]);
+        }
+    }
+}
+
+async fn handle_connection(
+    stream: TcpStream,
+    peer: SocketAddr,
+    cfg: &Arc<Config>,
+    media: Arc<dyn MediaBackend>,
+    status: &StatusFn,
+    disconnect: &Notify,
+) -> Result<()> {
+    let (rd, mut wr) = stream.into_split();
+    let mut mice_rx = MiceReader { rd, decoder: mice::Decoder::default(), buf: [0; 4096] };
+
+    let establish = async {
+        loop {
+            let Some(msg) = mice_rx.next().await? else { bail!("the PC closed the connection before casting") };
+            match msg.command {
+                mice::Command::SourceReady => return Ok(msg),
+                mice::Command::StopProjection => bail!("the PC cancelled"),
+                mice::Command::SessionRequest | mice::Command::SecurityHandshake | mice::Command::PinChallenge => {
+                    bail!("the PC asked for an encrypted or PIN-protected connection, which isn't supported yet")
+                }
+                other => bail!("unexpected MICE message {other:?}"),
+            }
+        }
+    };
+    let ready_msg = tokio::time::timeout(SESSION_ESTABLISHMENT_TIMEOUT, establish)
+        .await
+        .context("the PC didn't start casting within 30 seconds")??;
+
+    let port = ready_msg.rtsp_port().unwrap_or(mice::DEFAULT_SOURCE_RTSP_PORT);
+    let source = ready_msg.friendly_name().unwrap_or_else(|| peer.ip().to_string());
+    let source_id = ready_msg.source_id().map(<[u8]>::to_vec);
+    let target = SocketAddr::new(peer.ip(), port);
+    info!(%source, %target, "source ready, connecting RTSP");
+    status(Status::Connecting { source: source.clone(), step: 0 });
+
+    let rtsp = TcpStream::connect(target)
+        .await
+        .with_context(|| format!("couldn't reach {source} at {target}"))?;
+    rtsp.set_nodelay(true)?;
+    status(Status::Connecting { source: source.clone(), step: 1 });
+
+    let session = run_session(rtsp, target, cfg.clone(), media, status.clone(), source.clone());
+    tokio::pin!(session);
+    loop {
+        tokio::select! {
+            result = &mut session => {
+                // 3.1.7: RTSP teardown or loss closes the session, including port 7250.
+                let _ = wr.shutdown().await;
+                return result;
+            }
+            msg = mice_rx.next() => match msg? {
+                None => {
+                    info!(%source, "port 7250 connection lost, stopping");
+                    return Ok(());
+                }
+                Some(m) if m.command == mice::Command::StopProjection => {
+                    info!(%source, "source stopped projection");
+                    return Ok(());
+                }
+                Some(m) => bail!("unexpected MICE message {:?} during projection", m.command),
+            },
+            _ = disconnect.notified() => {
+                info!(%source, "disconnecting at the receiver's request");
+                let stop = mice::Message::stop_projection(&cfg.receiver.name, source_id.as_deref()).encode()?;
+                let _ = wr.write_all(&stop).await;
+                let _ = wr.shutdown().await;
+                return Ok(());
+            }
+        }
+    }
+}
+
+/// A phone over Wi-Fi Direct: the group is already up, so connect to its RTSP port.
+/// Phones start their RTSP server a moment after the group forms, so retry briefly.
+async fn handle_direct(
+    src: DirectSource,
+    cfg: &Arc<Config>,
+    media: Arc<dyn MediaBackend>,
+    status: &StatusFn,
+    disconnect: &Notify,
+) -> Result<()> {
+    status(Status::Connecting { source: src.name.clone(), step: 0 });
+    let mut attempt = 0;
+    let rtsp = loop {
+        match tokio::time::timeout(Duration::from_secs(3), TcpStream::connect(src.rtsp)).await {
+            Ok(Ok(s)) => break s,
+            Ok(Err(e)) if attempt < 10 => debug!(%e, "RTSP not up yet"),
+            Err(_) if attempt < 10 => debug!("RTSP connect timed out"),
+            Ok(Err(e)) => return Err(e).with_context(|| format!("couldn't reach {} at {}", src.name, src.rtsp)),
+            Err(_) => bail!("couldn't reach {} at {}", src.name, src.rtsp),
+        }
+        attempt += 1;
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    };
+    rtsp.set_nodelay(true)?;
+    status(Status::Connecting { source: src.name.clone(), step: 1 });
+    tokio::select! {
+        r = run_session(rtsp, src.rtsp, cfg.clone(), media, status.clone(), src.name.clone()) => r,
+        _ = disconnect.notified() => {
+            info!(source = %src.name, "disconnecting at the receiver's request");
+            Ok(())
+        }
+    }
+}
+
+/// One WFD session: we are the RTSP client, the source drives the exchange.
+async fn run_session(
+    mut stream: TcpStream,
+    target: SocketAddr,
+    cfg: Arc<Config>,
+    media: Arc<dyn MediaBackend>,
+    status: StatusFn,
+    source: String,
+) -> Result<()> {
+    let mut sink = WfdSink::new(cfg.sink_config(), target.ip().to_string());
+    let mut decoder = rtsp::Decoder::new();
+    let mut playback: Option<Box<dyn MediaSession>> = None;
+    let mut uibc_port: Option<u16> = None;
+    // Held for the input-capture module, which will write UIBC packets here.
+    let mut uibc_link: Option<TcpStream> = None;
+    let mut buf = vec![0u8; 16 * 1024];
+    let mut announced_setup = false;
+    // The first key frame is often sent before playback listens, and phones repeat it only
+    // every 15 s or so. Ask for fresh ones shortly after the start.
+    let mut key_frames: Vec<tokio::time::Instant> = Vec::new();
+
+    loop {
+        let next_key_frame = key_frames.first().copied();
+        let n = tokio::select! {
+            n = stream.read(&mut buf) => n?,
+            _ = tokio::time::sleep_until(next_key_frame.unwrap_or_else(tokio::time::Instant::now)), if next_key_frame.is_some() => {
+                key_frames.remove(0);
+                if let Some(request) = sink.request_idr() {
+                    debug!("asking for a key frame");
+                    stream.write_all(&request.to_bytes()).await?;
+                }
+                continue;
+            }
+        };
+        if n == 0 {
+            info!("source closed the RTSP connection");
+            break;
+        }
+        decoder.push(&buf[..n]);
+        while let Some(msg) = decoder.next_message()? {
+            debug!(start = ?msg.start, "RTSP <-");
+            for event in sink.handle(msg) {
+                match event {
+                    Event::Send(out) => {
+                        debug!(start = ?out.start, "RTSP ->");
+                        stream.write_all(&out.to_bytes()).await?;
+                    }
+                    Event::StartMedia(params) => {
+                        playback = Some(media.start(&cfg, &params)?);
+                        let now = tokio::time::Instant::now();
+                        key_frames = [500, 2000].map(|ms| now + Duration::from_millis(ms)).to_vec();
+                        status(Status::Casting(CastInfo {
+                            source: source.clone(),
+                            video: params.video,
+                            audio: params.audio,
+                            uibc: uibc_link.is_some(),
+                        }));
+                    }
+                    Event::StopMedia => playback = None,
+                    Event::UibcAvailable(cap) => {
+                        info!(?cap, "source offers keyboard/mouse back-channel");
+                        uibc_port = cap.port;
+                    }
+                    Event::UibcEnabled(true) if cfg.input.uibc => {
+                        if let Some(port) = uibc_port {
+                            match TcpStream::connect((target.ip(), port)).await {
+                                Ok(s) => {
+                                    info!(port, "UIBC connected");
+                                    uibc_link = Some(s);
+                                }
+                                Err(e) => warn!(port, error = %e, "UIBC connect failed"),
+                            }
+                        }
+                    }
+                    Event::UibcEnabled(_) => uibc_link = None,
+                    Event::Closed => return Ok(()),
+                }
+            }
+            if !announced_setup && sink.state() == SinkState::SettingUp {
+                announced_setup = true;
+                status(Status::Connecting { source: source.clone(), step: 2 });
+            }
+        }
+    }
+    drop((playback, uibc_link));
+    Ok(())
+}

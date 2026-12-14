@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Same artwork as the Flatpak icon (packaging/flatpak/io.github.lumacast.Lumacast.svg). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="128" android:viewportHeight="128">
+    <path android:fillColor="#0E1116"
+        android:pathData="M34,8h60a26,26 0 0,1 26,26v60a26,26 0 0,1 -26,26h-60a26,26 0 0,1 -26,-26v-60a26,26 0 0,1 26,-26z" />
+    <path android:strokeColor="#F2F4F8" android:strokeWidth="7" android:fillColor="#00000000"
+        android:pathData="M32,34h64a6,6 0 0,1 6,6v38a6,6 0 0,1 -6,6h-64a6,6 0 0,1 -6,-6v-38a6,6 0 0,1 6,-6z" />
+    <path android:strokeColor="#F2F4F8" android:strokeWidth="7" android:strokeLineCap="round"
+        android:pathData="M50,98h28" />
+    <path android:strokeColor="#5FB3FF" android:strokeWidth="6" android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M34,62a14,14 0 0,1 14,14M34,50a26,26 0 0,1 26,26" />
+    <path android:fillColor="#5FB3FF" android:pathData="M36,75m-4.5,0a4.5,4.5 0 1,0 9,0a4.5,4.5 0 1,0 -9,0" />
+</vector>

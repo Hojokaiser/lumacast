@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=LunaCast
+GenericName=Miracast Receiver
+Comment=Show a phone or PC screen on this computer
+Exec=lumacast
+Icon=io.github.lumacast.Lumacast
+Terminal=false
+Categories=AudioVideo;Video;Network;
+Keywords=Miracast;Cast;Wireless Display;Screen Mirroring;Win+K;
+StartupNotify=true
+StartupWMClass=lumacast

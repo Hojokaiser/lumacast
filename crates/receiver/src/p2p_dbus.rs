@@ -1,0 +1,319 @@
+//! Wi-Fi P2P advertisement through wpa_supplicant's D-Bus API (Linux).
+//!
+//! [MS-MICE] 3.1.3/3.1.5.1: every Probe Response (and Beacon) must carry the MICE
+//! WSC Vendor Extension attribute.
+//!
+//! * `listen` mode puts it in the P2P device's WSC IE (`P2PDeviceConfig.VendorExtension`)
+//!   and uses extended listen, so the radio spends most of its time with the router.
+//! * `group` mode also starts an autonomous group and sets `Group.WPSVendorExtensions`,
+//!   so beacons carry it too. This needs station + P2P-GO concurrency on the adapter.
+//!
+//! wpa_supplicant must run with `-u` (D-Bus) and P2P enabled, and this daemon needs
+//! D-Bus permission for `fi.w1.wpa_supplicant1` (root, or a policy file for its user).
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex as StdMutex};
+use std::time::Duration;
+
+use anyhow::{anyhow, bail, Context, Result};
+use futures_util::StreamExt;
+use tracing::{debug, info, warn};
+use zbus::message::Type as MessageType;
+use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
+use zbus::{Connection, MatchRule, MessageStream, Proxy};
+
+use crate::config::{AdvertiseMode, Config};
+use crate::discovery::AdvertisePlan;
+
+const SERVICE: &str = "fi.w1.wpa_supplicant1";
+const ROOT_PATH: &str = "/fi/w1/wpa_supplicant1";
+const P2P_IFACE: &str = "fi.w1.wpa_supplicant1.Interface.P2PDevice";
+const WPS_IFACE: &str = "fi.w1.wpa_supplicant1.Interface.WPS";
+const GROUP_IFACE: &str = "fi.w1.wpa_supplicant1.Group";
+const REAPPLY_EVERY: Duration = Duration::from_secs(60);
+
+pub struct P2pAdvertiser {
+    conn: Connection,
+    interface: String,
+    task: tokio::task::JoinHandle<()>,
+    /// Answers phones (classic Miracast) through NetworkManager.
+    phones: tokio::task::JoinHandle<()>,
+    owned_group_iface: Arc<StdMutex<Option<OwnedObjectPath>>>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Listen {
+    period_ms: i32,
+    interval_ms: i32,
+}
+
+impl P2pAdvertiser {
+    pub async fn start(cfg: &Config, plan: AdvertisePlan) -> Result<Self> {
+        let conn = Connection::system().await.context("connecting to the system D-Bus")?;
+        let interface = cfg.wifi.interface.clone();
+        let listen = Listen {
+            period_ms: i32::try_from(cfg.wifi.listen_period_ms)?,
+            interval_ms: i32::try_from(cfg.wifi.listen_interval_ms)?,
+        };
+        if listen.period_ms <= 0 || listen.period_ms > listen.interval_ms {
+            bail!("listen_period_ms must be > 0 and <= listen_interval_ms");
+        }
+
+        let oper = oper_channel(&cfg.wifi.radio)?;
+        let p2p = apply_device_config(&conn, &interface, &plan, listen, oper).await?;
+        info!(%interface, mode = ?cfg.wifi.advertise_mode, "Wi-Fi P2P advertising active");
+
+        let readvertise = Arc::new(tokio::sync::Notify::new());
+        let phones = tokio::spawn(crate::p2p_phones::accept(conn.clone(), plan.wfd_ies.clone(), readvertise.clone()));
+        let owned_group_iface = Arc::new(StdMutex::new(None));
+        let task = match cfg.wifi.advertise_mode {
+            AdvertiseMode::Listen => {
+                let conn = conn.clone();
+                let interface = interface.clone();
+                let cfg = cfg.clone();
+                let mut plan = plan;
+                tokio::spawn(async move {
+                    // Re-apply periodically so a wpa_supplicant restart doesn't hide the receiver.
+                    // NetworkManager also clears the WFD IEs after each phone connection.
+                    loop {
+                        tokio::select! {
+                            _ = tokio::time::sleep(REAPPLY_EVERY) => {}
+                            _ = readvertise.notified() => debug!("re-advertising after a Wi-Fi Direct connection"),
+                        }
+                        // The address changes when the PC moves between LAN and Wi-Fi.
+                        match crate::discovery::advertise_plan(&cfg, &crate::discovery::advertised_host(&cfg)) {
+                            Ok(p) => plan = p,
+                            Err(e) => warn!(error = format!("{e:#}"), "keeping the previous advertisement"),
+                        }
+                        if let Err(e) = apply_device_config(&conn, &interface, &plan, listen, oper).await {
+                            warn!(error = format!("{e:#}"), "re-applying P2P advertisement failed");
+                        }
+                    }
+                })
+            }
+            AdvertiseMode::Group => {
+                let frequency = if cfg.wifi.pin_group_channel {
+                    let radio = &cfg.wifi.radio;
+                    Some(wifi_config::freq_mhz(radio.band, radio.effective_channel())? as i32)
+                } else {
+                    None
+                };
+                let conn = conn.clone();
+                let owned = owned_group_iface.clone();
+                tokio::spawn(maintain_group(conn, p2p, plan.vendor_extension, frequency, owned))
+            }
+        };
+
+        Ok(Self { conn, interface, task, phones, owned_group_iface })
+    }
+
+    /// Stops advertising and removes a group we created.
+    pub async fn shutdown(self) {
+        self.task.abort();
+        self.phones.abort();
+        let owned = self.owned_group_iface.lock().unwrap().take();
+        if let Some(group_iface) = owned {
+            if let Ok(p) = p2p_proxy(&self.conn, group_iface).await {
+                let _ = p.call_method("Disconnect", &()).await;
+            }
+        }
+        if let Ok(p) = interface_proxy(&self.conn, &self.interface).await {
+            let _ = p.call_method("ExtendedListen", &(listen_args(0, 0),)).await;
+            let mut device: HashMap<&str, Value> = HashMap::new();
+            device.insert("VendorExtension", Value::from(Vec::<Vec<u8>>::new()));
+            device.insert("PersistentReconnect", Value::from(false));
+            device.insert("OperRegClass", Value::from(0u32));
+            device.insert("OperChannel", Value::from(0u32));
+            let _ = p.set_property("P2PDeviceConfig", device).await;
+            let _ = set_wps_methods(&self.conn, &p, "").await;
+        }
+        info!("Wi-Fi P2P advertising stopped");
+    }
+}
+
+async fn p2p_proxy(conn: &Connection, path: OwnedObjectPath) -> Result<Proxy<'static>> {
+    Ok(Proxy::new(conn, SERVICE, path, P2P_IFACE).await?)
+}
+
+/// The configured Wi-Fi interface, or else the first one wpa_supplicant manages
+/// (desktop distros name it `wlp2s0` and the like, not `wlan0`).
+async fn interface_proxy(conn: &Connection, interface: &str) -> Result<Proxy<'static>> {
+    let root: Proxy<'static> = Proxy::new(conn, SERVICE, ROOT_PATH, SERVICE).await?;
+    let path: OwnedObjectPath = match root.call("GetInterface", &(interface,)).await {
+        Ok(path) => path,
+        Err(e) => {
+            let e = anyhow::Error::from(e);
+            if crate::linux_setup::is_access_denied(&e) {
+                return Err(e.context("wpa_supplicant refused the request"));
+            }
+            any_wifi_interface(conn, &root)
+                .await?
+                .ok_or_else(|| e.context(format!("wpa_supplicant manages no Wi-Fi interface (looked for {interface})")))?
+        }
+    };
+    p2p_proxy(conn, path).await
+}
+
+async fn any_wifi_interface(conn: &Connection, root: &Proxy<'static>) -> Result<Option<OwnedObjectPath>> {
+    let paths: Vec<OwnedObjectPath> = root.get_property("Interfaces").await.context("listing Wi-Fi interfaces")?;
+    for path in paths {
+        let iface: Proxy<'static> = Proxy::new(conn, SERVICE, path.clone(), "fi.w1.wpa_supplicant1.Interface").await?;
+        let name: String = iface.get_property("Ifname").await.unwrap_or_default();
+        // Skip P2P device and group interfaces; the P2P methods live on the station interface.
+        if !name.is_empty() && !name.starts_with("p2p-") {
+            info!(interface = %name, "using Wi-Fi interface");
+            return Ok(Some(path));
+        }
+    }
+    Ok(None)
+}
+
+fn listen_args(period_ms: i32, interval_ms: i32) -> HashMap<&'static str, Value<'static>> {
+    HashMap::from([("period", Value::from(period_ms)), ("interval", Value::from(interval_ms))])
+}
+
+/// Operating class and channel preferred for a group this PC owns, from the Wi-Fi settings.
+/// (0, 0) = Automatic: wpa_supplicant chooses, normally the router's channel, which keeps the
+/// adapter on one channel. It also overrides the setting when the adapter can't use two.
+fn oper_channel(radio: &wifi_config::RadioSettings) -> Result<(u32, u32)> {
+    Ok(match radio.channel {
+        Some(channel) => (wifi_config::op_class(radio.band, channel)?.into(), channel.into()),
+        None => (0, 0),
+    })
+}
+
+/// WFD IEs, device name/type, MICE vendor extension, operating channel, and extended listen.
+async fn apply_device_config(
+    conn: &Connection,
+    interface: &str,
+    plan: &AdvertisePlan,
+    listen: Listen,
+    oper: (u32, u32),
+) -> Result<Proxy<'static>> {
+    let root: Proxy<'static> = Proxy::new(conn, SERVICE, ROOT_PATH, SERVICE).await?;
+    root.set_property("WFDIEs", plan.wfd_ies.clone()).await.context("setting WFDIEs")?;
+
+    let p2p = interface_proxy(conn, interface).await?;
+    let mut device: HashMap<&str, Value> = HashMap::new();
+    device.insert("DeviceName", Value::from(plan.device_name.as_str()));
+    device.insert("PrimaryDeviceType", Value::from(mice::discovery::PRIMARY_DEVICE_TYPE.to_vec()));
+    device.insert("VendorExtension", Value::from(vec![plan.vendor_extension.clone()]));
+    // A phone that cast to this PC before (e.g. under Windows on the same Wi-Fi card) first
+    // invites it back into the group it remembers. With wpa_supplicant's default (false) the
+    // answer is "currently unavailable" and some phones wait until they give up. With true
+    // it is "unknown group": the phone forgets the group and starts a normal GO negotiation.
+    device.insert("PersistentReconnect", Value::from(true));
+    device.insert("OperRegClass", Value::from(oper.0));
+    device.insert("OperChannel", Value::from(oper.1));
+    p2p.set_property("P2PDeviceConfig", device).await.context("setting P2PDeviceConfig")?;
+
+    // wpa_supplicant offers only PINs by default, so the phone asks for one nobody can see.
+    // NetworkManager pairs by push button, the only method that works here: offer just that.
+    set_wps_methods(conn, &p2p, "virtual_push_button").await.context("offering push-button pairing")?;
+
+    p2p.call_method("ExtendedListen", &(listen_args(listen.period_ms, listen.interval_ms),))
+        .await
+        .context("starting extended listen")?;
+    debug!(%interface, "P2P device advertisement applied");
+    Ok(p2p)
+}
+
+/// Pairing methods offered to phones; "" restores wpa_supplicant's default (PINs).
+async fn set_wps_methods(conn: &Connection, p2p: &Proxy<'static>, methods: &str) -> Result<()> {
+    let wps: Proxy<'static> = Proxy::new(conn, SERVICE, p2p.path().to_owned(), WPS_IFACE).await?;
+    wps.set_property("ConfigMethods", methods).await?;
+    Ok(())
+}
+
+pub(crate) async fn signal_stream(conn: &Connection, member: &'static str) -> Result<MessageStream> {
+    let rule = MatchRule::builder()
+        .msg_type(MessageType::Signal)
+        .interface(P2P_IFACE)?
+        .member(member)?
+        .build();
+    Ok(MessageStream::for_match_rule(rule, conn, Some(16)).await?)
+}
+
+async fn maintain_group(
+    conn: Connection,
+    p2p: Proxy<'static>,
+    vendor_extension: Vec<u8>,
+    frequency: Option<i32>,
+    owned: Arc<StdMutex<Option<OwnedObjectPath>>>,
+) {
+    loop {
+        match run_group(&conn, &p2p, &vendor_extension, frequency, &owned).await {
+            Ok(()) => info!("P2P group ended; starting a new one"),
+            Err(e) => warn!(error = format!("{e:#}"), "P2P group advertising failed; retrying"),
+        }
+        tokio::time::sleep(Duration::from_secs(5)).await;
+    }
+}
+
+async fn run_group(
+    conn: &Connection,
+    p2p: &Proxy<'static>,
+    vendor_extension: &[u8],
+    frequency: Option<i32>,
+    owned: &StdMutex<Option<OwnedObjectPath>>,
+) -> Result<()> {
+    let mut started = signal_stream(conn, "GroupStarted").await?;
+    let mut finished = signal_stream(conn, "GroupFinished").await?;
+
+    let group_path = match existing_group(p2p).await {
+        Some(path) => {
+            info!(group = path.as_str(), "reusing existing P2P group");
+            path
+        }
+        None => {
+            let mut args: HashMap<&str, Value> = HashMap::from([("persistent", Value::from(false))]);
+            if let Some(freq) = frequency {
+                args.insert("frequency", Value::from(freq));
+            }
+            p2p.call_method("GroupAdd", &(args,)).await.context("GroupAdd")?;
+            let msg = tokio::time::timeout(Duration::from_secs(20), started.next())
+                .await
+                .context("timed out waiting for GroupStarted")?
+                .ok_or_else(|| anyhow!("D-Bus signal stream ended"))??;
+            let props: HashMap<String, OwnedValue> = msg.body().deserialize()?;
+            if let Some(iface) = props.get("interface_object") {
+                *owned.lock().unwrap() = Some(OwnedObjectPath::try_from(iface.try_clone()?)?);
+            }
+            let group = props.get("group_object").ok_or_else(|| anyhow!("GroupStarted without group_object"))?;
+            OwnedObjectPath::try_from(group.try_clone()?)?
+        }
+    };
+
+    let group: Proxy<'static> = Proxy::new(conn, SERVICE, group_path.clone(), GROUP_IFACE).await?;
+    group
+        .set_property("WPSVendorExtensions", vec![vendor_extension.to_vec()])
+        .await
+        .context("setting WPSVendorExtensions")?;
+    info!(group = group_path.as_str(), "MICE vendor extension added to P2P group beacons");
+
+    finished.next().await;
+    *owned.lock().unwrap() = None;
+    Ok(())
+}
+
+async fn existing_group(p2p: &Proxy<'static>) -> Option<OwnedObjectPath> {
+    let role: String = p2p.get_property("Role").await.ok()?;
+    if role != "GO" {
+        return None;
+    }
+    let group: OwnedObjectPath = p2p.get_property("Group").await.ok()?;
+    (group.as_str() != "/").then_some(group)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wifi_config::{Band, RadioSettings};
+
+    #[test]
+    fn operating_channel_follows_the_wifi_settings() {
+        assert_eq!(oper_channel(&RadioSettings::default()).unwrap(), (0, 0));
+        let fixed = RadioSettings { band: Band::Ghz5, channel: Some(149), ..Default::default() };
+        assert_eq!(oper_channel(&fixed).unwrap(), (125, 149));
+    }
+}

@@ -1,0 +1,9 @@
+[package]
+name = "uibc"
+description = "Wi-Fi Display User Input Back Channel (UIBC) encoder: keyboard and mouse from receiver to source"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]

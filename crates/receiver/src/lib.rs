@@ -1,0 +1,27 @@
+//! Lumacast receiver engine.
+//!
+//! [`engine::Engine`] advertises the receiver, accepts Miracast-over-Infrastructure
+//! connections, runs the WFD session and hands the stream to a [`media::MediaBackend`].
+//! It reports what it is doing through [`engine::Status`] so a UI can follow along.
+
+pub mod config;
+pub mod discovery;
+pub mod engine;
+#[cfg(target_os = "linux")]
+pub mod linux_setup;
+pub mod media;
+#[cfg(target_os = "linux")]
+mod p2p_dbus;
+#[cfg(target_os = "linux")]
+mod p2p_phones;
+#[cfg(windows)]
+mod p2p_windows;
+pub mod ts;
+pub mod wifi_hardware;
+pub mod adapters;
+#[cfg(windows)]
+mod windows_receiver;
+
+pub use config::Config;
+pub use engine::{CastInfo, DirectSource, Engine, Status};
+pub use media::{GstLaunch, MediaBackend, MediaSession};

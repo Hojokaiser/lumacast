@@ -1,0 +1,40 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/wfd-core",
+    "crates/mice",
+    "crates/uibc",
+    "crates/wifi-config",
+    "crates/receiver",
+    "apps/lumacastd",
+    "apps/lumacast",
+]
+
+[workspace.package]
+version = "0.1.3"
+edition = "2021"
+rust-version = "1.80"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+wfd-core = { path = "crates/wfd-core" }
+mice = { path = "crates/mice" }
+wifi-config = { path = "crates/wifi-config" }
+lumacast-receiver = { path = "crates/receiver" }
+
+anyhow = "1"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+toml = "0.8"
+clap = { version = "4", features = ["derive"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "process", "sync", "signal", "time"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+mdns-sd = "0.11"
+uuid = { version = "1", features = ["v5"] }
+gethostname = "0.5"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

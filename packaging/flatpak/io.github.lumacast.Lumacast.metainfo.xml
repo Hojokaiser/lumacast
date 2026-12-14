@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.lumacast.Lumacast</id>
+  <name>LunaCast</name>
+  <summary>Miracast receiver that stays on your Wi-Fi</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT OR Apache-2.0</project_license>
+  <developer id="io.github.lumacast">
+    <name>LunaCast contributors</name>
+  </developer>
+
+  <description>
+    <p>
+      LunaCast turns this computer into a wireless display. Cast to it from an Android phone,
+      from Windows with Win + K, or from GNOME Network Displays. The sending device needs no extra app.
+    </p>
+    <p>
+      This computer stays on its network while you cast. LunaCast can be used with a keyboard,
+      a mouse or a TV remote.
+    </p>
+    <ul>
+      <li>Choose the name other devices see</li>
+      <li>See your Wi-Fi and LAN hardware, and the Wi-Fi settings it supports</li>
+      <li>Up to 1080p60 H.264 video with AAC or LPCM sound</li>
+    </ul>
+    <p>
+      Phones and Win + K need a Wi-Fi adapter with Wi-Fi Direct, NetworkManager, and a one-time setup in
+      Settings that asks for the administrator password. Protected (HDCP) video is not supported.
+    </p>
+  </description>
+
+  <url type="homepage">https://github.com/Hojokaiser/lunacast</url>
+  <url type="bugtracker">https://github.com/Hojokaiser/lunacast/issues</url>
+  <url type="vcs-browser">https://github.com/Hojokaiser/lunacast</url>
+
+  <launchable type="desktop-id">io.github.lumacast.Lumacast.desktop</launchable>
+  <provides>
+    <binary>lumacast</binary>
+    <binary>lumacastd</binary>
+  </provides>
+  <categories>
+    <category>AudioVideo</category>
+    <category>Network</category>
+  </categories>
+  <keywords>
+    <keyword>Miracast</keyword>
+    <keyword>Wireless Display</keyword>
+    <keyword>Screen Mirroring</keyword>
+  </keywords>
+  <requires>
+    <internet>always</internet>
+  </requires>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.3" date="2026-12-14"/>
+    <release version="0.1.2" date="2026-12-12"/>
+    <release version="0.1.1" date="2026-12-10">
+      <description>
+        <p>Phones and Windows PCs (Win + K) can cast to this PC after a one-time setup in Settings. Log file for troubleshooting.</p>
+      </description>
+    </release>
+    <release version="0.1.0" date="2026-11-21">
+      <description>
+        <p>First preview: MICE receiver, Wi-Fi P2P advertising, UIBC negotiation.</p>
+      </description>
+    </release>
+  </releases>
+</component>

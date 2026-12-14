@@ -1,0 +1,18 @@
+[package]
+name = "lumacastd"
+description = "Lumacast Miracast receiver, headless (video opens in a GStreamer window)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+lumacast-receiver.workspace = true
+wifi-config.workspace = true
+
+anyhow.workspace = true
+toml.workspace = true
+clap.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true

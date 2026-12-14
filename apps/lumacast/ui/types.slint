@@ -1,0 +1,28 @@
+export struct OptionItem {
+    label: string,
+    enabled: bool,
+    selected: bool,
+    reason: string,
+}
+
+// kind: "choice" | "stepper" | "toggle" | "text" | "card" | "devices" | "note" | "kv"
+export struct SettingRow {
+    kind: string,
+    label: string,
+    hint: string,
+    options: [OptionItem],
+    value: string,
+    tag: string,
+    on: bool,
+    focused: bool,
+    // First (-1) or last (1) row the remote can reach; going there shows the page's top or end.
+    edge: int,
+    // Why some options are crossed out (shown while the row is focused).
+    reason: string,
+}
+
+// state: 0 = to do, 1 = in progress, 2 = done
+export struct StepItem {
+    label: string,
+    state: int,
+}

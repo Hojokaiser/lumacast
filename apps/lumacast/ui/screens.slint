@@ -1,0 +1,796 @@
+import { Theme } from "theme.slint";
+import { SettingRow, OptionItem, StepItem } from "types.slint";
+import { Pill, Chip, Kbd, OptionChip, Toggle, Stepper } from "widgets.slint";
+
+// ---------------------------------------------------------------- Ready
+
+export component ReadyScreen inherits Rectangle {
+    in property <string> name;
+    in property <string> status;
+    in property <bool> status-error;
+    in property <[string]> chips;
+    in property <string> corner;
+    in property <string> error;
+    callback settings();
+
+    background: Theme.bg;
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 0.9rem;
+        padding: 3rem;
+
+        HorizontalLayout {
+            alignment: center;
+            padding-bottom: 0.6rem;
+            Image {
+                source: @image-url("icons/lumacast.svg");
+                width: 7.5rem;
+                height: 7.5rem;
+            }
+        }
+        Text {
+            text: root.name;
+            color: Theme.fg;
+            font-size: 4.4rem;
+            font-weight: 800;
+            horizontal-alignment: center;
+        }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 0.8rem;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 1rem;
+                    height: 1rem;
+                    border-radius: 0.5rem;
+                    background: root.status-error ? Theme.error : Theme.accent;
+                    opacity: root.status-error ? 1 : 0.6 + 0.4 * sin(animation-tick() / 1s * 180deg);
+                }
+            }
+            Text {
+                text: root.status;
+                color: root.status-error ? Theme.error : Theme.accent;
+                font-size: 1.9rem;
+                font-weight: 600;
+            }
+        }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 0.5rem;
+            Text {
+                text: "On a Windows PC press";
+                color: Theme.muted;
+                font-size: 1.45rem;
+                vertical-alignment: center;
+            }
+            Kbd { text: "Win"; }
+            Text {
+                text: "+";
+                color: Theme.muted;
+                font-size: 1.45rem;
+                vertical-alignment: center;
+            }
+            Kbd { text: "K"; }
+            Text {
+                text: "and choose";
+                color: Theme.muted;
+                font-size: 1.45rem;
+                vertical-alignment: center;
+            }
+            Text {
+                text: root.name;
+                color: Theme.fg;
+                font-size: 1.45rem;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+        }
+        if root.error != "": Text {
+            text: root.error;
+            color: Theme.error;
+            font-size: 1.3rem;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 0.8rem;
+            padding-top: 1.4rem;
+            for chip[i] in root.chips: Chip {
+                text: chip;
+                dot: i == 0;
+            }
+        }
+        HorizontalLayout {
+            alignment: center;
+            padding-top: 2rem;
+            Pill {
+                text: "Settings";
+                icon: @image-url("icons/gear.svg");
+                focused: true;
+                clicked => {
+                    root.settings();
+                }
+            }
+        }
+    }
+
+    Text {
+        x: 2.2rem;
+        y: root.height - self.height - 1.8rem;
+        text: root.corner;
+        color: Theme.muted;
+        font-size: 1.1rem;
+    }
+}
+
+// ---------------------------------------------------------------- Connecting
+
+export component ConnectingScreen inherits Rectangle {
+    in property <string> source;
+    in property <[StepItem]> steps;
+    callback cancel();
+
+    background: Theme.bg;
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 0.6rem;
+        padding: 3rem;
+        Text {
+            text: "Connecting to " + root.source;
+            color: Theme.fg;
+            font-size: 3.4rem;
+            font-weight: 800;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: "Over your network, so this screen stays on Wi-Fi.";
+            color: Theme.muted;
+            font-size: 1.45rem;
+            horizontal-alignment: center;
+        }
+        HorizontalLayout {
+            alignment: center;
+            padding-top: 2rem;
+            VerticalLayout {
+                spacing: 1rem;
+                for step in root.steps: HorizontalLayout {
+                    spacing: 1.1rem;
+                    Rectangle {
+                        width: 2rem;
+                        height: 2rem;
+                        border-radius: 1rem;
+                        border-width: 0.22rem;
+                        border-color: step.state == 2 ? Theme.ok : step.state == 1 ? Theme.accent : Theme.line;
+                        background: step.state == 2 ? Theme.ok : transparent;
+                        opacity: step.state == 1 ? 0.55 + 0.45 * sin(animation-tick() / 1s * 360deg) : 1;
+                        if step.state == 2: Path {
+                            width: 1rem;
+                            height: 0.75rem;
+                            viewbox-width: 12;
+                            viewbox-height: 9;
+                            commands: "M 1 4.5 L 4.5 8 L 11 1";
+                            stroke: Theme.bg;
+                            stroke-width: 0.22rem;
+                            fill: transparent;
+                        }
+                    }
+                    Text {
+                        text: step.label;
+                        color: step.state == 0 ? Theme.muted : Theme.fg;
+                        font-size: 1.55rem;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: center;
+            padding-top: 2.4rem;
+            Pill {
+                text: "Cancel";
+                focused: true;
+                clicked => {
+                    root.cancel();
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Casting
+
+export component CastingScreen inherits Rectangle {
+    in property <image> frame;
+    in property <bool> overlay;
+    in property <int> focused-button;
+    in property <string> source;
+    in property <string> stats;
+    in property <bool> uibc;
+    in property <string> toast;
+    callback button(int);
+    callback clicked();
+
+    background: black;
+
+    Image {
+        source: root.frame;
+        width: root.width;
+        height: root.height;
+        image-fit: contain;
+    }
+    if root.frame.width == 0: Text {
+        text: "Waiting for the picture…";
+        color: Theme.muted;
+        font-size: 1.6rem;
+    }
+    TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    if root.overlay: Rectangle {
+        y: 0;
+        height: 9.5rem;
+        background: @linear-gradient(180deg, #0E1116F2 0%, #0E1116BF 60%, #0E111600 100%);
+        HorizontalLayout {
+            padding-left: 2.2rem;
+            padding-right: 2.2rem;
+            padding-top: 1.8rem;
+            padding-bottom: 3rem;
+            spacing: 1.6rem;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 0.3rem;
+                Text {
+                    text: root.source;
+                    color: Theme.fg;
+                    font-size: 1.9rem;
+                    font-weight: 700;
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 0.5rem;
+                    Text {
+                        text: "● Live";
+                        color: Theme.ok;
+                        font-size: 1.2rem;
+                        font-weight: 600;
+                    }
+                    Text {
+                        text: "· " + root.stats;
+                        color: Theme.muted;
+                        font-size: 1.2rem;
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Pill {
+                    text: root.uibc ? "Keyboard & mouse: on" : "Keyboard & mouse: off";
+                    icon: @image-url("icons/keyboard.svg");
+                    focused: root.focused-button == 0;
+                    clicked => {
+                        root.button(0);
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Pill {
+                    text: "Disconnect";
+                    icon: @image-url("icons/stop.svg");
+                    focused: root.focused-button == 1;
+                    clicked => {
+                        root.button(1);
+                    }
+                }
+            }
+        }
+    }
+
+    if root.toast != "": Rectangle {
+        y: root.height - self.height - 6rem;
+        height: 3.2rem;
+        width: toast-text.preferred-width + 3.6rem;
+        border-radius: self.height / 2;
+        background: #0E1116EB;
+        border-width: 1px;
+        border-color: Theme.line;
+        toast-text := Text {
+            text: root.toast;
+            color: Theme.fg;
+            font-size: 1.3rem;
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Settings
+
+component TabItem inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> selected;
+    in property <bool> focused;
+    callback clicked();
+
+    height: 3.4rem;
+    border-radius: self.height / 2;
+    background: root.selected ? Theme.button : transparent;
+    border-width: root.focused ? 0.25rem : 0px;
+    border-color: Theme.accent;
+    HorizontalLayout {
+        padding-left: 1.4rem;
+        padding-right: 1.4rem;
+        spacing: 1rem;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 1.6rem;
+                height: 1.6rem;
+                colorize: root.selected ? Theme.fg : Theme.muted;
+            }
+        }
+        Text {
+            text: root.text;
+            color: root.selected ? Theme.fg : Theme.muted;
+            font-size: 1.45rem;
+            font-weight: 500;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component NameField inherits Rectangle {
+    in property <string> value;
+    in property <bool> editing;
+    callback accepted(string);
+    callback clicked();
+
+    height: 3.2rem;
+    width: 30rem;
+    border-radius: self.height / 2;
+    background: Theme.button;
+    border-width: root.editing ? 0.2rem : 0px;
+    border-color: Theme.fg;
+
+    editor := TextInput {
+        x: 1.6rem;
+        width: root.width - 3.2rem;
+        height: root.height;
+        vertical-alignment: center;
+        single-line: true;
+        read-only: !root.editing;
+        text: root.value;
+        color: Theme.fg;
+        font-size: 1.4rem;
+        font-weight: 600;
+        accepted => {
+            root.accepted(self.text);
+        }
+    }
+    if !root.editing: TouchArea {
+        mouse-cursor: text;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    changed editing => {
+        if (root.editing) {
+            editor.focus();
+            editor.select-all();
+        } else {
+            editor.text = root.value;
+        }
+    }
+}
+
+component ControlRow inherits Rectangle {
+    in property <SettingRow> item;
+    in property <bool> editing;
+    callback activate();
+    callback option-clicked(int);
+    callback step(int);
+    callback name-accepted(string);
+
+    border-radius: 1.2rem;
+    background: root.item.focused ? Theme.panel : transparent;
+    border-width: root.item.focused ? 0.25rem : 0px;
+    border-color: Theme.accent;
+
+    HorizontalLayout {
+        padding: 0.6rem;
+        padding-left: 1.2rem;
+        spacing: 1.6rem;
+        VerticalLayout {
+            width: 17rem;
+            alignment: center;
+            Text {
+                text: root.item.label;
+                color: Theme.fg;
+                font-size: 1.4rem;
+                font-weight: 600;
+            }
+            if root.item.hint != "": Text {
+                text: root.item.hint;
+                color: Theme.muted;
+                font-size: 1.05rem;
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 0.7rem;
+            if root.item.kind == "choice": HorizontalLayout {
+                spacing: 0.7rem;
+                for option[j] in root.item.options: OptionChip {
+                    text: option.label;
+                    selected: option.selected;
+                    enabled: option.enabled;
+                    clicked => {
+                        root.option-clicked(j);
+                    }
+                }
+            }
+            if root.item.kind == "stepper": Stepper {
+                value: root.item.value;
+                tag: root.item.tag;
+                step(d) => {
+                    root.step(d);
+                }
+            }
+            if root.item.kind == "toggle": VerticalLayout {
+                alignment: center;
+                Toggle {
+                    on: root.item.on;
+                    clicked => {
+                        root.activate();
+                    }
+                }
+            }
+            if root.item.kind == "text": NameField {
+                value: root.item.value;
+                editing: root.editing;
+                clicked => {
+                    root.activate();
+                }
+                accepted(t) => {
+                    root.name-accepted(t);
+                }
+            }
+        }
+    }
+    // Shows why an option is unavailable while the row is focused.
+    if root.item.focused && root.item.reason != "": Text {
+        x: 19rem;
+        y: root.height + 0.1rem;
+        text: root.item.reason;
+        color: Theme.warn;
+        font-size: 1rem;
+    }
+}
+
+component SettingRowView inherits VerticalLayout {
+    in property <SettingRow> item;
+    in property <bool> editing;
+    callback activate();
+    callback option-clicked(int);
+    callback step(int);
+    callback name-accepted(string);
+
+    // Network adapters: one line each, with a dot that is green while connected.
+    if root.item.kind == "devices": Rectangle {
+        border-radius: 1.2rem;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.line;
+        VerticalLayout {
+            padding: 1.1rem;
+            padding-left: 1.6rem;
+            padding-right: 1.6rem;
+            spacing: 0.5rem;
+            Text {
+                text: root.item.label;
+                color: Theme.fg;
+                font-size: 1.25rem;
+                font-weight: 700;
+            }
+            for device in root.item.options: HorizontalLayout {
+                spacing: 1rem;
+                VerticalLayout {
+                    alignment: start;
+                    padding-top: 0.4rem;
+                    Rectangle {
+                        width: 0.7rem;
+                        height: 0.7rem;
+                        border-radius: self.width / 2;
+                        background: device.selected ? Theme.ok : Theme.disabled-fg;
+                    }
+                }
+                Text {
+                    width: 24rem;
+                    text: device.label;
+                    color: Theme.fg;
+                    font-size: 1.15rem;
+                    wrap: word-wrap;
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: device.reason;
+                    color: Theme.muted;
+                    font-size: 1.15rem;
+                    wrap: word-wrap;
+                }
+            }
+            if root.item.value != "": Text {
+                text: root.item.value;
+                color: Theme.muted;
+                font-size: 1.15rem;
+                wrap: word-wrap;
+            }
+        }
+    }
+    if root.item.kind == "card": Rectangle {
+        border-radius: 1.2rem;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.line;
+        VerticalLayout {
+            padding: 1.3rem;
+            padding-left: 1.6rem;
+            padding-right: 1.6rem;
+            spacing: 0.3rem;
+            Text {
+                text: root.item.label;
+                color: Theme.fg;
+                font-size: 1.25rem;
+                font-weight: 700;
+            }
+            Text {
+                text: root.item.value;
+                color: Theme.muted;
+                font-size: 1.2rem;
+                wrap: word-wrap;
+            }
+        }
+    }
+    if root.item.kind == "note": Text {
+        text: root.item.value;
+        color: Theme.muted;
+        font-size: 1.15rem;
+        wrap: word-wrap;
+    }
+    if root.item.kind == "kv": HorizontalLayout {
+        spacing: 1.6rem;
+        Text {
+            width: 14rem;
+            text: root.item.label;
+            color: Theme.muted;
+            font-size: 1.3rem;
+        }
+        Text {
+            text: root.item.value;
+            color: Theme.fg;
+            font-size: 1.3rem;
+            wrap: word-wrap;
+        }
+    }
+    if root.item.kind == "choice" || root.item.kind == "stepper" || root.item.kind == "toggle" || root.item.kind == "text": ControlRow {
+        item: root.item;
+        editing: root.editing;
+        activate => {
+            root.activate();
+        }
+        option-clicked(j) => {
+            root.option-clicked(j);
+        }
+        step(d) => {
+            root.step(d);
+        }
+        name-accepted(t) => {
+            root.name-accepted(t);
+        }
+    }
+}
+
+export component SettingsScreen inherits Rectangle {
+    in property <int> tab;
+    in property <int> rail-focus;
+    in property <string> title;
+    in property <string> subtitle;
+    in property <[SettingRow]> rows;
+    in property <bool> editing;
+    callback tab-clicked(int);
+    callback row-clicked(int);
+    callback option-clicked(int, int);
+    callback step-clicked(int, int);
+    callback name-accepted(string);
+
+    background: Theme.bg;
+
+    HorizontalLayout {
+        Rectangle {
+            width: 24rem;
+            background: Theme.panel;
+            VerticalLayout {
+                padding-top: 2.4rem;
+                padding-left: 1.4rem;
+                padding-right: 1.4rem;
+                spacing: 0.6rem;
+                alignment: start;
+                HorizontalLayout {
+                    spacing: 0.8rem;
+                    padding-left: 1rem;
+                    padding-bottom: 1.4rem;
+                    Image {
+                        source: @image-url("icons/lumacast.svg");
+                        width: 2.4rem;
+                        height: 2.4rem;
+                    }
+                    Text {
+                        text: "Settings";
+                        color: Theme.fg;
+                        font-size: 2.2rem;
+                        font-weight: 800;
+                        vertical-alignment: center;
+                    }
+                }
+                TabItem {
+                    text: "Receiver";
+                    icon: @image-url("icons/tv.svg");
+                    selected: root.tab == 0;
+                    focused: root.rail-focus == 0;
+                    clicked => { root.tab-clicked(0); }
+                }
+                TabItem {
+                    text: "Wi-Fi & LAN";
+                    icon: @image-url("icons/wifi.svg");
+                    selected: root.tab == 1;
+                    focused: root.rail-focus == 1;
+                    clicked => { root.tab-clicked(1); }
+                }
+                TabItem {
+                    text: "Picture & sound";
+                    icon: @image-url("icons/video.svg");
+                    selected: root.tab == 2;
+                    focused: root.rail-focus == 2;
+                    clicked => { root.tab-clicked(2); }
+                }
+                TabItem {
+                    text: "Keyboard & mouse";
+                    icon: @image-url("icons/keyboard.svg");
+                    selected: root.tab == 3;
+                    focused: root.rail-focus == 3;
+                    clicked => { root.tab-clicked(3); }
+                }
+                TabItem {
+                    text: "About";
+                    icon: @image-url("icons/info.svg");
+                    selected: root.tab == 4;
+                    focused: root.rail-focus == 4;
+                    clicked => { root.tab-clicked(4); }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    padding-top: 1.6rem;
+                    Pill {
+                        text: "Back";
+                        icon: @image-url("icons/back.svg");
+                        focused: root.rail-focus == 5;
+                        clicked => { root.tab-clicked(5); }
+                    }
+                }
+            }
+            Rectangle {
+                x: parent.width - 1px;
+                width: 1px;
+                background: Theme.line;
+            }
+        }
+        Rectangle {
+            clip: true;
+            pane := Flickable {
+                width: 100%;
+                height: 100%;
+                content-width: self.width;
+                content-height: max(self.height, content.preferred-height);
+
+                content := VerticalLayout {
+                    width: pane.width;
+                    padding-top: 2.6rem;
+                    padding-bottom: 2.6rem;
+                    padding-left: 3.2rem;
+                    padding-right: 3.2rem;
+                    spacing: 1.2rem;
+                    alignment: start;
+                    Text {
+                        text: root.title;
+                        color: Theme.fg;
+                        font-size: 2.3rem;
+                        font-weight: 800;
+                    }
+                    Text {
+                        text: root.subtitle;
+                        color: Theme.muted;
+                        font-size: 1.3rem;
+                        wrap: word-wrap;
+                    }
+                    for row[i] in root.rows: SettingRowView {
+                        property <bool> focused: row.focused;
+                        changed focused => {
+                            if (self.focused) {
+                                root.reveal(self.y, self.height, row.edge);
+                            }
+                        }
+                        item: row;
+                        editing: root.editing && row.kind == "text";
+                        activate => { root.row-clicked(i); }
+                        option-clicked(j) => { root.option-clicked(i, j); }
+                        step(d) => { root.step-clicked(i, d); }
+                        name-accepted(t) => { root.name-accepted(t); }
+                    }
+                }
+            }
+            // Scrollbar, only when the page is longer than the screen.
+            if pane.content-height > pane.height + 1px: Rectangle {
+                x: parent.width - self.width;
+                width: 1.6rem;
+                bar := Rectangle {
+                    x: 0.5rem;
+                    width: 0.6rem;
+                    border-radius: self.width / 2;
+                    background: drag.has-hover || drag.pressed ? Theme.fg : Theme.muted;
+                    opacity: 0.7;
+                    height: pane.height * (pane.height / pane.content-height);
+                    y: -pane.content-y * (pane.height / pane.content-height);
+                }
+                drag := TouchArea {
+                    property <length> grabbed;
+                    pointer-event(e) => {
+                        if (e.kind == PointerEventKind.down) {
+                            self.grabbed = pane.content-y;
+                        }
+                    }
+                    moved => {
+                        root.scroll-to(self.grabbed - (self.mouse-y - self.pressed-y) * (pane.content-height / pane.height));
+                    }
+                }
+            }
+        }
+    }
+
+    function scroll-to(y: length) {
+        pane.content-y = min(0px, max(y, pane.height - pane.content-height));
+    }
+
+    // Brings a row into view when the remote or keyboard moves to it.
+    function reveal(y: length, height: length, edge: int) {
+        if (edge < 0) {
+            root.scroll-to(0px);
+        } else if (edge > 0) {
+            root.scroll-to(pane.height - pane.content-height);
+        }
+        if (y + pane.content-y < 1rem) {
+            root.scroll-to(1rem - y);
+        } else if (y + height + pane.content-y > pane.height - 1rem) {
+            root.scroll-to(pane.height - 1rem - y - height);
+        }
+    }
+
+    changed tab => {
+        root.scroll-to(0px);
+    }
+}

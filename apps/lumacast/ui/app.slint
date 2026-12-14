@@ -1,0 +1,147 @@
+import { Theme } from "theme.slint";
+import { SettingRow, OptionItem, StepItem } from "types.slint";
+// Inter is embedded so the APK and the Flatpak render identical type (SIL OFL, see fonts/).
+import "fonts/Inter-Regular.otf";
+import "fonts/Inter-Medium.otf";
+import "fonts/Inter-SemiBold.otf";
+import "fonts/Inter-Bold.otf";
+import "fonts/Inter-ExtraBold.otf";
+import { ReadyScreen, ConnectingScreen, CastingScreen, SettingsScreen } from "screens.slint";
+
+export { SettingRow, OptionItem, StepItem }
+
+// One window for Android TV and Linux. Sizes are in rem, and 1rem tracks the window
+// size (1/100 of a 16:9 frame), so the layout scales like a TV picture.
+export component AppWindow inherits Window {
+    title: "LunaCast";
+    icon: @image-url("icons/lumacast.svg");
+    preferred-width: 1280px;
+    preferred-height: 720px;
+    min-width: 640px;
+    min-height: 360px;
+    background: Theme.bg;
+    default-font-family: "Inter";
+    default-font-size: min(self.width / 100, self.height / 56.25);
+
+    // 0 ready, 1 connecting, 2 casting, 3 settings
+    in property <int> screen;
+
+    in property <string> receiver-name;
+    in property <string> status-text;
+    in property <bool> status-error;
+    in property <[string]> chips;
+    in property <string> corner-text;
+    in property <string> error-text;
+
+    in property <string> source-name;
+    in property <[StepItem]> steps;
+
+    in property <image> frame;
+    in property <bool> overlay;
+    in property <int> cast-focus;
+    in property <string> cast-stats;
+    in property <bool> uibc-on;
+    in property <string> toast;
+
+    in property <int> tab;
+    in property <int> rail-focus;
+    in property <string> pane-title;
+    in property <string> pane-subtitle;
+    in property <[SettingRow]> rows;
+    in property <bool> editing-name;
+
+    // "up" "down" "left" "right" "enter" "back" "fullscreen" "any"
+    callback key(string);
+    callback open-settings();
+    callback cancel-clicked();
+    callback screen-clicked();
+    callback cast-button(int);
+    callback tab-clicked(int);
+    callback row-clicked(int);
+    callback option-clicked(int, int);
+    callback step-clicked(int, int);
+    callback name-accepted(string);
+
+    public function focus-main() {
+        main.focus();
+    }
+
+    forward-focus: main;
+
+    main := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.UpArrow) {
+                root.key("up");
+                return accept;
+            }
+            if (event.text == Key.DownArrow) {
+                root.key("down");
+                return accept;
+            }
+            if (event.text == Key.LeftArrow) {
+                root.key("left");
+                return accept;
+            }
+            if (event.text == Key.RightArrow) {
+                root.key("right");
+                return accept;
+            }
+            if (event.text == Key.Return || event.text == Key.Space) {
+                root.key("enter");
+                return accept;
+            }
+            if (event.text == Key.Escape || event.text == Key.Back) {
+                root.key("back");
+                return accept;
+            }
+            if (event.text == Key.F11) {
+                root.key("fullscreen");
+                return accept;
+            }
+            if (root.screen == 2) {
+                root.key("any");
+                return accept;
+            }
+            reject
+        }
+
+        if root.screen == 0: ReadyScreen {
+            name: root.receiver-name;
+            status: root.status-text;
+            status-error: root.status-error;
+            chips: root.chips;
+            corner: root.corner-text;
+            error: root.error-text;
+            settings => { root.open-settings(); }
+        }
+        if root.screen == 1: ConnectingScreen {
+            source: root.source-name;
+            steps: root.steps;
+            cancel => { root.cancel-clicked(); }
+        }
+        if root.screen == 2: CastingScreen {
+            frame: root.frame;
+            overlay: root.overlay;
+            focused-button: root.cast-focus;
+            source: root.source-name;
+            stats: root.cast-stats;
+            uibc: root.uibc-on;
+            toast: root.toast;
+            button(b) => { root.cast-button(b); }
+            clicked => { root.screen-clicked(); }
+        }
+        if root.screen == 3: SettingsScreen {
+            tab: root.tab;
+            rail-focus: root.rail-focus;
+            title: root.pane-title;
+            subtitle: root.pane-subtitle;
+            rows: root.rows;
+            editing: root.editing-name;
+            tab-clicked(t) => { root.tab-clicked(t); }
+            row-clicked(i) => { root.row-clicked(i); }
+            option-clicked(i, j) => { root.option-clicked(i, j); }
+            step-clicked(i, d) => { root.step-clicked(i, d); }
+            name-accepted(t) => { root.name-accepted(t); }
+        }
+    }
+}

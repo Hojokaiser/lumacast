@@ -1,0 +1,16 @@
+[Unit]
+Description=Lumacast Miracast receiver
+After=network-online.target wpa_supplicant.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/lumacastd --config /etc/lumacast/lumacast.toml run
+Restart=on-failure
+RestartSec=2
+Environment=RUST_LOG=info
+# Needs access to the display/audio session; run as the TV user on a kiosk box.
+User=lumacast
+SupplementaryGroups=video audio input netdev
+
+[Install]
+WantedBy=multi-user.target

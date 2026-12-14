@@ -1,0 +1,126 @@
+[package]
+name = "lumacast"
+description = "Lumacast Miracast receiver app with the shared TV UI (Linux, Windows and Android TV)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+name = "lumacast"
+crate-type = ["lib", "cdylib"]
+
+[[bin]]
+name = "lumacast"
+path = "src/main.rs"
+
+[dependencies]
+lumacast-receiver.workspace = true
+wfd-core.workspace = true
+wifi-config.workspace = true
+anyhow.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+png = { version = "0.17", optional = true }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+slint = "1.19"
+tracing-subscriber.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gstreamer = "0.25"
+gstreamer-app = "0.25"
+gstreamer-video = "0.25"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_Media_MediaFoundation",
+    "Win32_Networking_WinSock",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
+] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-android-activity-06"] }
+ndk = { version = "0.9", features = ["media", "audio", "api-level-26"] }
+mice.workspace = true
+jni = "0.21"
+if-addrs = "0.13"
+# adb client for starting the helper without a PC (src/self_adb.rs). Pinned: it handles keys.
+libadb = { version = "=0.9.0", default-features = false, features = ["tokio", "pairing", "host-keys"] }
+libc = "0.2"
+log = "0.4"
+android_logger = "0.14"
+tracing = { workspace = true, features = ["log"] }
+
+[dev-dependencies]
+libadb = { version = "=0.9.0", default-features = false, features = ["tokio", "pairing", "host-keys"] }
+tokio = { workspace = true, features = ["macros", "rt", "net", "time"] }
+
+[features]
+# Developer tool: LUMACAST_SCREENSHOTS=<dir> renders every screen to PNG and exits.
+screenshots = ["dep:png"]
+
+[build-dependencies]
+slint-build = "1.19"
+# Windows .exe icon and version info (only used when the target is Windows).
+winresource = "0.1"
+
+# ---- Android TV APK (cargo apk build -p lumacast --release) ----
+# Same app ID as the Flatpak so the two match.
+[package.metadata.android]
+package = "io.github.lumacast.Lumacast"
+apk_name = "lumacast"
+build_targets = ["aarch64-linux-android", "armv7-linux-androideabi"]
+resources = "android/res"
+strip = "strip"
+
+[package.metadata.android.sdk]
+min_sdk_version = 26
+target_sdk_version = 34
+
+[package.metadata.android.application]
+label = "LunaCast"
+icon = "@drawable/ic_launcher"
+# The final manifest (with the TV banner) is packaging/android/AndroidManifest.xml,
+# linked by packaging/android/build-apk.sh.
+theme = "@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"
+
+[package.metadata.android.application.activity]
+orientation = "landscape"
+config_changes = "orientation|keyboardHidden|keyboard|screenSize|screenLayout|uiMode|navigation"
+
+[[package.metadata.android.application.activity.intent_filter]]
+actions = ["android.intent.action.MAIN"]
+categories = ["android.intent.category.LAUNCHER", "android.intent.category.LEANBACK_LAUNCHER"]
+
+[[package.metadata.android.uses_feature]]
+name = "android.software.leanback"
+required = false
+
+[[package.metadata.android.uses_feature]]
+name = "android.hardware.touchscreen"
+required = false
+
+# Works over Ethernet too.
+[[package.metadata.android.uses_feature]]
+name = "android.hardware.wifi"
+required = false
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.POST_NOTIFICATIONS"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.INTERNET"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.ACCESS_NETWORK_STATE"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.ACCESS_WIFI_STATE"
+
+[[package.metadata.android.uses_permission]]
+name = "android.permission.CHANGE_WIFI_MULTICAST_STATE"

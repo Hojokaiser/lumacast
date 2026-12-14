@@ -1,0 +1,207 @@
+import { Theme } from "theme.slint";
+
+// Rounded button; the remote's focus shows as an accent ring (MatterCast style).
+export component Pill inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> focused;
+    callback clicked();
+
+    height: 3.6rem;
+    border-radius: self.height / 2;
+    background: touch.pressed ? Theme.accent : Theme.button;
+    border-width: root.focused ? 0.28rem : 0px;
+    border-color: Theme.accent;
+
+    HorizontalLayout {
+        padding-left: 2.2rem;
+        padding-right: 2.2rem;
+        spacing: 0.8rem;
+        alignment: center;
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 1.5rem;
+                height: 1.5rem;
+                colorize: touch.pressed ? Theme.bg : Theme.fg;
+            }
+        }
+        Text {
+            text: root.text;
+            color: touch.pressed ? Theme.bg : Theme.fg;
+            font-size: 1.25rem;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// Read-only status chip on the Ready screen.
+export component Chip inherits Rectangle {
+    in property <string> text;
+    in property <bool> dot;
+    height: 2.6rem;
+    border-radius: self.height / 2;
+    background: Theme.panel;
+    border-width: 1px;
+    border-color: Theme.line;
+    HorizontalLayout {
+        padding-left: 1.3rem;
+        padding-right: 1.3rem;
+        spacing: 0.6rem;
+        if root.dot: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 0.7rem;
+                height: 0.7rem;
+                border-radius: 0.35rem;
+                background: Theme.ok;
+            }
+        }
+        Text {
+            text: root.text;
+            color: Theme.muted;
+            font-size: 1.2rem;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// Keyboard key cap, e.g. Win, K.
+export component Kbd inherits Rectangle {
+    in property <string> text;
+    height: 2.2rem;
+    border-radius: 0.5rem;
+    background: Theme.button;
+    HorizontalLayout {
+        padding-left: 0.7rem;
+        padding-right: 0.7rem;
+        Text {
+            text: root.text;
+            color: Theme.fg;
+            font-size: 1.25rem;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+}
+
+// One selectable option in a choice row.
+export component OptionChip inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: 3rem;
+    border-radius: self.height / 2;
+    background: !root.enabled ? Theme.disabled-bg : root.selected ? Theme.accent : Theme.button;
+    HorizontalLayout {
+        padding-left: 1.5rem;
+        padding-right: 1.5rem;
+        Text {
+            text: root.text;
+            font-size: 1.25rem;
+            font-weight: 600;
+            vertical-alignment: center;
+            color: !root.enabled ? Theme.disabled-fg : root.selected ? Theme.bg : Theme.fg;
+        }
+    }
+    // Strike-through for options that can't work with the other settings.
+    if !root.enabled: Rectangle {
+        x: 1.3rem;
+        width: root.width - 2.6rem;
+        height: 0.12rem;
+        background: Theme.disabled-fg;
+    }
+    TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : not-allowed;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component Toggle inherits Rectangle {
+    in property <bool> on;
+    callback clicked();
+    width: 5rem;
+    height: 2.7rem;
+    border-radius: self.height / 2;
+    background: root.on ? Theme.accent : Theme.button;
+    Rectangle {
+        width: 2rem;
+        height: 2rem;
+        border-radius: 1rem;
+        y: 0.35rem;
+        x: root.on ? root.width - self.width - 0.35rem : 0.35rem;
+        background: root.on ? Theme.bg : Theme.muted;
+        animate x { duration: 150ms; }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// ‹ value › control, changed with left/right.
+export component Stepper inherits Rectangle {
+    in property <string> value;
+    in property <string> tag;
+    callback step(int);
+    height: 3.2rem;
+    border-radius: self.height / 2;
+    background: Theme.button;
+    HorizontalLayout {
+        padding-left: 1.4rem;
+        padding-right: 1.4rem;
+        spacing: 1.2rem;
+        Text {
+            text: "‹";
+            color: Theme.accent;
+            font-size: 1.9rem;
+            vertical-alignment: center;
+        }
+        HorizontalLayout {
+            min-width: 17rem;
+            spacing: 0.8rem;
+            alignment: center;
+            Text {
+                text: root.value;
+                color: Theme.fg;
+                font-size: 1.35rem;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+            Text {
+                text: root.tag;
+                color: Theme.muted;
+                font-size: 1.1rem;
+                vertical-alignment: center;
+            }
+        }
+        Text {
+            text: "›";
+            color: Theme.accent;
+            font-size: 1.9rem;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.step(touch.mouse-x < root.width / 2 ? -1 : 1);
+        }
+    }
+}
