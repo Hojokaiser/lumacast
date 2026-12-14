@@ -1,0 +1,80 @@
+INSTALL LUNACAST ON A NEW OR FRESHLY RESET DEVICE
+=================================================
+
+Keep this file next to the app files. The file names start with "lumacast",
+but the app is called LunaCast. Replace 0.1.3 below if your files are newer.
+
+Install LunaCast only on the device that SHOWS the picture. The phone or PC you cast
+FROM needs no app: use its own Cast, Smart View or Win + K.
+
+
+LINUX PC       lumacast-0.1.3.flatpak
+-------------------------------------
+You need the internet for the first install (Flatpak downloads shared parts).
+
+1. Only if your Linux has no Flatpak yet (Ubuntu, for example), open a terminal and run:
+       sudo apt install flatpak
+   Fedora, Linux Mint and many others already have it.
+2. Open a terminal in the folder with the file and run:
+       flatpak install --user ./lumacast-0.1.3.flatpak
+   Answer Y to every question. If it asks about a remote called "flathub", that is normal.
+3. Start it:
+       flatpak run io.github.lumacast.Lumacast
+   It is also in the app menu after you sign out and in again.
+4. In LunaCast open Settings > Receiver and switch on "Phones & Win + K".
+   Enter your computer's administrator password once.
+5. If a firewall is on, allow casting.
+   Ubuntu and Mint:
+       sudo ufw allow 7250/tcp
+       sudo ufw allow 1028/udp
+       sudo ufw allow 5353/udp
+   Fedora:
+       sudo firewall-cmd --permanent --add-port=7250/tcp --add-port=1028/udp --add-port=5353/udp
+       sudo firewall-cmd --reload
+
+Phones need a Wi-Fi adapter in the PC that supports Wi-Fi Direct. Keep Wi-Fi switched on,
+also when the PC uses a network cable.
+
+
+WINDOWS PC     lumacast-0.1.3-windows.exe
+-----------------------------------------
+Windows 10 (version 2004 or newer) or Windows 11, 64-bit. There is no installer.
+
+1. Copy the file to a folder you will keep, such as Documents, and double-click it.
+2. If Windows says it protected your PC, choose More info > Run anyway.
+   This appears because the file is not signed.
+3. When the firewall asks, allow LunaCast on private networks.
+4. Keep Wi-Fi switched on, and turn off "Projecting to this PC" in
+   Settings > System, because it uses the same connection.
+
+If the picture stays black on a Windows "N" edition, install the Media Feature Pack
+from Windows' Optional features.
+
+
+ANDROID TV OR TV BOX     lumacast-0.1.3-android.apk
+---------------------------------------------------
+1. Copy the file to a USB stick and plug it into the TV or box.
+2. Open the file with a file manager app. If Android asks, allow that app to install unknown apps.
+3. Open LunaCast.
+4. So that phones and Win + K can find the TV: in the TV's settings open About and press
+   "Build" 7 times. Then open Developer options and switch on USB debugging, and also
+   Network or Wireless debugging if it is listed.
+5. In LunaCast open Settings, switch on "Phones & Win + K" and follow the steps on screen.
+   If the TV asks "Allow debugging?", choose Always allow.
+6. Do step 5 again after each restart of the TV.
+
+This needs Android 13 or newer on most devices. On Android 12 and older, phones and Win + K
+probably cannot find LunaCast. That is a limit in Android.
+
+
+UPDATING
+--------
+Install the newer file over the old one. On Windows, replace the .exe.
+If Android says the app was not installed, uninstall the old LunaCast first.
+
+
+IF CASTING DOES NOT WORK
+------------------------
+- Switch Wi-Fi off and on again on both devices, restart LunaCast, then try again.
+- Put both devices on the same network.
+- Films from Netflix and similar services show black. They are copy-protected.

@@ -22,6 +22,8 @@ Protected video (HDCP, used by many streaming services) is not supported and sho
 - Shows your Wi-Fi and LAN hardware, and only offers the Wi-Fi settings it supports
 - Works with a keyboard, a mouse or a TV remote
 
+For Linux, Windows and Android steps on a fresh device, see [INSTALL.txt](INSTALL.txt).
+
 ## Install on Linux
 
 Download `lumacast-<version>.flatpak` from this repository's Releases page, then:
