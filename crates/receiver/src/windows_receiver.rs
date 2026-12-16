@@ -130,8 +130,8 @@ fn serve(cfg: &Config, status: &StatusFn, frames: Option<FrameOutput>, rx: mpsc:
     let settings = receiver.GetDefaultSettings()?;
     settings.SetFriendlyName(&HSTRING::from(cfg.receiver.name.as_str()))?;
     settings.SetModelName(&HSTRING::from("LunaCast"))?;
-    settings.SetModelNumber(&HSTRING::from(env!("CARGO_PKG_VERSION")))?;
-    settings.SetAuthorizationMethod(MiracastReceiverAuthorizationMethod::None)?;
+    settings.SetModelNumber(&HSTRING::from(crate::VERSION.trim()))?;
+    settings.SetAuthorizationMethod(MiracastReceiverAuthorizationMethod::PinDisplayIfRequested)?;
     settings.SetRequireAuthorizationFromKnownTransmitters(false)?;
     let applied = receiver.DisconnectAllAndApplySettings(&settings)?;
     if applied.Status()? != MiracastReceiverApplySettingsStatus::Success {
@@ -163,7 +163,14 @@ fn serve(cfg: &Config, status: &StatusFn, frames: Option<FrameOutput>, rx: mpsc:
                 info!(source = %name, "Miracast source connected");
                 *s.source.lock().unwrap() = name.clone();
                 *s.connection.lock().unwrap() = Some(connection);
-                (s.status)(Status::Connecting { source: name, step: 1 });
+                // Windows makes a PIN only when the sender asks for one.
+                let pin = a.Pin().map(|p| p.to_string()).unwrap_or_default();
+                if pin.is_empty() {
+                    (s.status)(Status::Connecting { source: name, step: 1 });
+                } else {
+                    info!(source = %name, "the sender asked for a PIN");
+                    (s.status)(Status::ShowPin { source: name, pin });
+                }
             }
             Ok(())
         },

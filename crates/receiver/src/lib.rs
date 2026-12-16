@@ -22,6 +22,9 @@ pub mod adapters;
 #[cfg(windows)]
 mod windows_receiver;
 
+/// When this release was built, yyyy.MM.dd.HH.mm (see packaging/stamp-version.sh). Ends in a newline.
+pub const VERSION: &str = include_str!("../../../VERSION");
+
 pub use config::Config;
 pub use engine::{CastInfo, DirectSource, Engine, Status};
 pub use media::{GstLaunch, MediaBackend, MediaSession};

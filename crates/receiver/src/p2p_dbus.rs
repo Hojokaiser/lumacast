@@ -30,6 +30,8 @@ const ROOT_PATH: &str = "/fi/w1/wpa_supplicant1";
 const P2P_IFACE: &str = "fi.w1.wpa_supplicant1.Interface.P2PDevice";
 const WPS_IFACE: &str = "fi.w1.wpa_supplicant1.Interface.WPS";
 const GROUP_IFACE: &str = "fi.w1.wpa_supplicant1.Group";
+/// "Computer / PC" in Wi-Fi Direct's list of device types.
+const COMPUTER_DEVICE_TYPE: [u8; 8] = [0, 1, 0, 0x50, 0xF2, 4, 0, 1];
 const REAPPLY_EVERY: Duration = Duration::from_secs(60);
 
 pub struct P2pAdvertiser {
@@ -39,6 +41,8 @@ pub struct P2pAdvertiser {
     /// Answers phones (classic Miracast) through NetworkManager.
     phones: tokio::task::JoinHandle<()>,
     owned_group_iface: Arc<StdMutex<Option<OwnedObjectPath>>>,
+    /// What we announced, to withdraw it at the end.
+    wfd_ies: Vec<u8>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -66,6 +70,7 @@ impl P2pAdvertiser {
         let readvertise = Arc::new(tokio::sync::Notify::new());
         let phones = tokio::spawn(crate::p2p_phones::accept(conn.clone(), plan.wfd_ies.clone(), readvertise.clone()));
         let owned_group_iface = Arc::new(StdMutex::new(None));
+        let wfd_ies = plan.wfd_ies.clone();
         let task = match cfg.wifi.advertise_mode {
             AdvertiseMode::Listen => {
                 let conn = conn.clone();
@@ -104,7 +109,7 @@ impl P2pAdvertiser {
             }
         };
 
-        Ok(Self { conn, interface, task, phones, owned_group_iface })
+        Ok(Self { conn, interface, task, phones, owned_group_iface, wfd_ies })
     }
 
     /// Stops advertising and removes a group we created.
@@ -117,9 +122,17 @@ impl P2pAdvertiser {
                 let _ = p.call_method("Disconnect", &()).await;
             }
         }
+        // wpa_supplicant keeps all of this after we leave. Phones would go on listing the PC as
+        // a screen, then ask for a PIN that nobody shows.
+        if let Err(e) = stop_being_a_screen(&self.conn, &self.wfd_ies).await {
+            warn!(error = format!("{e:#}"), "can't withdraw the Miracast announcement");
+        }
         if let Ok(p) = interface_proxy(&self.conn, &self.interface).await {
             let _ = p.call_method("ExtendedListen", &(listen_args(0, 0),)).await;
             let mut device: HashMap<&str, Value> = HashMap::new();
+            let computer = std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default();
+            device.insert("DeviceName", Value::from(computer.trim()));
+            device.insert("PrimaryDeviceType", Value::from(COMPUTER_DEVICE_TYPE.to_vec()));
             device.insert("VendorExtension", Value::from(Vec::<Vec<u8>>::new()));
             device.insert("PersistentReconnect", Value::from(false));
             device.insert("OperRegClass", Value::from(0u32));
@@ -129,6 +142,16 @@ impl P2pAdvertiser {
         }
         info!("Wi-Fi P2P advertising stopped");
     }
+}
+
+/// Clears the Wi-Fi Display data, unless another program has put its own there.
+async fn stop_being_a_screen(conn: &Connection, ours: &[u8]) -> Result<()> {
+    let root: Proxy<'static> = Proxy::new(conn, SERVICE, ROOT_PATH, SERVICE).await?;
+    let now: Vec<u8> = root.get_property("WFDIEs").await?;
+    if now == ours {
+        root.set_property("WFDIEs", Vec::<u8>::new()).await?;
+    }
+    Ok(())
 }
 
 async fn p2p_proxy(conn: &Connection, path: OwnedObjectPath) -> Result<Proxy<'static>> {

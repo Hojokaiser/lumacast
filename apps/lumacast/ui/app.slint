@@ -32,9 +32,11 @@ export component AppWindow inherits Window {
     in property <[string]> chips;
     in property <string> corner-text;
     in property <string> error-text;
+    in property <bool> windows-finds-it: true;
 
     in property <string> source-name;
     in property <[StepItem]> steps;
+    in property <string> pin;
 
     in property <image> frame;
     in property <bool> overlay;
@@ -112,11 +114,13 @@ export component AppWindow inherits Window {
             chips: root.chips;
             corner: root.corner-text;
             error: root.error-text;
+            windows-finds-it: root.windows-finds-it;
             settings => { root.open-settings(); }
         }
         if root.screen == 1: ConnectingScreen {
             source: root.source-name;
             steps: root.steps;
+            pin: root.pin;
             cancel => { root.cancel-clicked(); }
         }
         if root.screen == 2: CastingScreen {

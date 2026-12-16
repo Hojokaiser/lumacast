@@ -46,5 +46,5 @@ for s in 16 24 32 48 256; do
     png $s "$a/Square44x44Logo.targetsize-$s.png"
     png $s "$a/Square44x44Logo.targetsize-${s}_altform-unplated.png"
 done
-grep -m1 '^version' Cargo.toml | cut -d'"' -f2 > "$layout/../version.txt"
+cp VERSION "$layout/../version.txt"
 ls -l "$layout/lumacast.exe"

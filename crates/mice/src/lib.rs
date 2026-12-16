@@ -129,7 +129,8 @@ impl Message {
                 .chunks_exact(2)
                 .map(|c| if big_endian { u16::from_be_bytes([c[0], c[1]]) } else { u16::from_le_bytes([c[0], c[1]]) })
                 .collect();
-            String::from_utf16_lossy(&units)
+            // GNOME Network Displays puts a byte order mark in front.
+            String::from_utf16_lossy(&units).trim_start_matches('\u{feff}').to_owned()
         } else {
             String::from_utf8_lossy(raw).into_owned()
         };

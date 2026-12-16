@@ -1,0 +1,16 @@
+#!/bin/sh
+# LunaCast AppImage: runs the bundled programs with the bundled libraries (glibc included),
+# so nothing on the host is needed. The loader is called directly, so programs LunaCast
+# starts (the admin password prompt) use the host's own libraries.
+# The AppImage runtime sets APPDIR.
+here="${APPDIR:-$(dirname "$(readlink -f "$0")")}"
+export GST_PLUGIN_SYSTEM_PATH_1_0="$here/lib/gstreamer-1.0" GST_PLUGIN_PATH_1_0=""
+export GST_REGISTRY_FORK=no GST_REGISTRY_1_0="${XDG_CACHE_HOME:-$HOME/.cache}/lumacast/gst-registry.bin"
+# Draw without the GPU: no graphics drivers to carry, works with every GPU.
+export SLINT_BACKEND="${SLINT_BACKEND:-winit-software}"
+export XKB_CONFIG_ROOT="$here/share/xkb" XLOCALEDIR="$here/share/x11-locale"
+export FONTCONFIG_FILE="$here/etc/fonts/fonts.conf"
+export GIO_USE_VFS=local GIO_MODULE_DIR="$here/lib/gio-none"
+prog=lumacast
+case "$1" in enable-phones|disable-phones|--daemon) prog=lumacastd; [ "$1" = --daemon ] && shift;; esac
+exec "$here/lib/ld-linux-x86-64.so.2" --library-path "$here/lib" "$here/bin/$prog" "$@"

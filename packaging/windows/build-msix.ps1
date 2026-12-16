@@ -6,7 +6,7 @@
      (Windows SDK 10.0.19041 or later).
 
   Local test package (default): unsigned, installable on Windows 11 with
-      Add-AppxPackage -AllowUnsigned .\dist\Lumacast_<version>.0_x64.msix   (as administrator)
+      Add-AppxPackage -AllowUnsigned .\dist\Lumacast_<version>_x64.msix   (as administrator)
 
   Store package: use the values from Partner Center > Product identity:
       .\build-msix.ps1 -IdentityName 12345Name.Lumacast -Publisher "CN=..." -PublisherDisplayName "Your name"
@@ -35,12 +35,15 @@ $sdk = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\make
 if (-not $sdk) { throw "MakeAppx.exe not found: install the Windows SDK" }
 $bin = $sdk.DirectoryName
 
-$version = (Get-Content (Join-Path $work "version.txt")).Trim() + ".0"
+$version = (Get-Content (Join-Path $work "version.txt")).Trim()
+# MSIX allows four numbers and the Store wants the last to be 0: 2026.12.14.22.30 -> 2026.1214.2230.0
+$v = $version.Split('.')
+$msixVersion = "$($v[0]).$([int]($v[1] + $v[2])).$([int]($v[3] + $v[4])).0"
 $manifest = Get-Content (Join-Path $PSScriptRoot "msix\AppxManifest.xml") -Raw
 $manifest = $manifest.Replace("@IDENTITY_NAME@", [Security.SecurityElement]::Escape($IdentityName)).
     Replace("@PUBLISHER@", [Security.SecurityElement]::Escape($Publisher)).
     Replace("@PUBLISHER_DISPLAY_NAME@", [Security.SecurityElement]::Escape($PublisherDisplayName)).
-    Replace("@VERSION@", $version)
+    Replace("@VERSION@", $msixVersion)
 [IO.File]::WriteAllText((Join-Path $layout "AppxManifest.xml"), $manifest, (New-Object Text.UTF8Encoding $false))
 
 $priConfig = Join-Path $work "priconfig.xml"

@@ -134,7 +134,7 @@ async fn main() -> Result<()> {
          ! timeoverlay font-desc=\"Sans 36\" ! x264enc tune=zerolatency speed-preset=ultrafast key-int-max=30 \
          ! video/x-h264,profile=constrained-baseline ! mpegtsmux name=mux alignment=7 \
          ! rtpmp2tpay ! udpsink host={host} port={rtp_port} \
-         audiotestsrc is-live=true volume=0.05 ! audioconvert ! avenc_aac ! aacparse ! mux."
+         audiotestsrc is-live=true volume=0.05 ! audio/x-raw,rate=48000,channels=2 ! audioconvert ! avenc_aac ! aacparse ! mux."
     );
     println!("streaming test pattern to {host}:{rtp_port} for {seconds} s");
     let mut gst = tokio::process::Command::new("gst-launch-1.0")

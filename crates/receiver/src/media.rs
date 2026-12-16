@@ -28,7 +28,12 @@ pub trait MediaBackend: Send + Sync {
 pub type FrameOutput = std::sync::Arc<dyn Fn(u32, u32, Vec<u8>) + Send + Sync>;
 
 /// Playback in progress. Dropping it must stop playback.
-pub trait MediaSession: Send {}
+pub trait MediaSession: Send {
+    /// True when the picture can't continue without a fresh key frame. Asked about twice a second.
+    fn needs_key_frame(&self) -> bool {
+        false
+    }
+}
 
 /// Plays the stream with the `gst-launch-1.0` command-line tool.
 pub struct GstLaunch;

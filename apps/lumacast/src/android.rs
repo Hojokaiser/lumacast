@@ -1,9 +1,11 @@
 //! Android TV: entry point and playback with the platform's hardware decoders.
 //!
 //! RTP/MPEG-TS arrives on UDP, `lumacast_receiver::ts` splits it into H.264 and AAC,
-//! MediaCodec decodes. Video goes through an ImageReader and is converted to RGBA for
-//! the shared Slint UI, and audio plays through AAudio.
+//! MediaCodec decodes. Video is drawn straight into `VideoWindow.java`; only if that window
+//! can't be shown does it go through an ImageReader as RGBA for the shared Slint UI. Audio
+//! plays through AAudio.
 
+use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream, UdpSocket};
 use std::path::{Path, PathBuf};
@@ -18,13 +20,14 @@ use lumacast_receiver::adapters::{Adapter, AdapterKind};
 use lumacast_receiver::wifi_hardware::WifiHardware;
 use lumacast_receiver::{config, discovery, Config, MediaBackend, MediaSession};
 use mice::discovery::hex;
-use ndk::audio::{AudioDirection, AudioFormat, AudioPerformanceMode, AudioStream, AudioStreamBuilder};
+use ndk::audio::{AudioDirection, AudioFormat, AudioStream, AudioStreamBuilder};
 use ndk::hardware_buffer::HardwareBufferUsage;
 use ndk::media::image_reader::{AcquireResult, ImageFormat, ImageReader};
 use ndk::media::media_codec::{
     DequeuedInputBufferResult, DequeuedOutputBufferInfoResult, MediaCodec, MediaCodecDirection,
 };
 use ndk::media::media_format::MediaFormat;
+use ndk::native_window::NativeWindow;
 use slint::android::AndroidApp;
 use slint::{Rgba8Pixel, SharedPixelBuffer};
 use tracing::{error, info, warn};
@@ -226,11 +229,12 @@ fn vendor_elements_support(app: &AndroidApp) -> Result<WinK> {
     if sdk < 30 {
         return Ok(WinK::Unsupported("it runs Android 10 or older, which has no way to announce a receiver".into()));
     }
+    let activity = unsafe { jni::objects::JObject::from_raw(app.activity_as_ptr().cast()) };
     if sdk < 33 {
-        // Android 11 and 12: only trying it with the helper tells.
+        // Android 11 and 12: whether the helper may announce a receiver depends on the device, so
+        // let the person try. The helper reports "unsupported" with the reason if Android refuses.
         return Ok(WinK::HelperNotRunning);
     }
-    let activity = unsafe { jni::objects::JObject::from_raw(app.activity_as_ptr().cast()) };
     let service = env.new_string("wifip2p")?;
     let p2p = env
         .call_method(&activity, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;", &[(&service).into()])?
@@ -353,6 +357,9 @@ fn talk_to_helper(stream: TcpStream, config_path: &Path) -> Result<()> {
                     if rest.starts_with("ok") {
                         info!("visible in Win+K");
                         report_win_k(WinK::Visible);
+                    } else if let Some(why) = rest.strip_prefix("unsupported ") {
+                        warn!(%why, "helper can't advertise on this Android version");
+                        report_win_k(WinK::Unsupported(why.to_owned()));
                     } else if let Some(err) = rest.strip_prefix("error ") {
                         warn!(%err, "helper couldn't advertise");
                         report_win_k(WinK::Failed(err.to_owned()));
@@ -369,6 +376,8 @@ fn talk_to_helper(stream: TcpStream, config_path: &Path) -> Result<()> {
 
 static HELPER_CONNECTED: AtomicBool = AtomicBool::new(false);
 static STARTING: AtomicBool = AtomicBool::new(false);
+/// The switch was turned on: the next try may show setup steps.
+static ASKED: AtomicBool = AtomicBool::new(false);
 static JAVA: OnceLock<Java> = OnceLock::new();
 
 /// Calls into `PairPrompt.java` from any thread.
@@ -376,6 +385,7 @@ struct Java {
     vm: jni::JavaVM,
     activity: jni::objects::GlobalRef,
     prompt: jni::objects::GlobalRef,
+    video: jni::objects::GlobalRef,
     sdk: i32,
     data_dir: PathBuf,
 }
@@ -384,36 +394,76 @@ impl Java {
     fn new(app: &AndroidApp, data_dir: PathBuf) -> Result<Self> {
         // SAFETY: android-activity hands out valid JavaVM and Activity pointers for the app's lifetime.
         let vm = unsafe { jni::JavaVM::from_raw(app.vm_as_ptr().cast()) }?;
-        let (activity, prompt, sdk) = {
+        let (activity, prompt, video, sdk) = {
             let mut env = vm.attach_current_thread()?;
             let activity = env.new_global_ref(unsafe { jni::objects::JObject::from_raw(app.activity_as_ptr().cast()) })?;
             let sdk = env.get_static_field("android/os/Build$VERSION", "SDK_INT", "I")?.i()?;
             // Native threads only see system classes, so ask the app's own class loader.
             let loader = env.call_method(&activity, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])?.l()?;
-            let name = env.new_string("io.github.lumacast.PairPrompt")?;
-            let class = env
-                .call_method(&loader, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;", &[(&name).into()])
-                .and_then(|c| c.l());
-            if class.is_err() {
-                let _ = env.exception_clear();
-            }
-            (activity, env.new_global_ref(class?)?, sdk)
+            let mut load = |name: &str| -> Result<jni::objects::GlobalRef> {
+                let name = env.new_string(name)?;
+                let class = env
+                    .call_method(&loader, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;", &[(&name).into()])
+                    .and_then(|c| c.l());
+                if class.is_err() {
+                    let _ = env.exception_clear();
+                }
+                Ok(env.new_global_ref(class?)?)
+            };
+            let prompt = load("io.github.lumacast.PairPrompt")?;
+            let video = load("io.github.lumacast.VideoWindow")?;
+            (activity, prompt, video, sdk)
         };
-        Ok(Self { vm, activity, prompt, sdk, data_dir })
+        Ok(Self { vm, activity, prompt, video, sdk, data_dir })
     }
 
     fn call<T>(
         &self,
         f: impl FnOnce(&mut jni::JNIEnv, &jni::objects::JClass, &jni::objects::JObject) -> jni::errors::Result<T>,
     ) -> Result<T> {
+        self.call_on(&self.prompt, f)
+    }
+
+    fn call_on<T>(
+        &self,
+        class: &jni::objects::GlobalRef,
+        f: impl FnOnce(&mut jni::JNIEnv, &jni::objects::JClass, &jni::objects::JObject) -> jni::errors::Result<T>,
+    ) -> Result<T> {
         let mut env = self.vm.attach_current_thread()?;
-        let class = jni::objects::JClass::from(env.new_local_ref(&self.prompt)?);
+        let class = jni::objects::JClass::from(env.new_local_ref(class)?);
         let result = f(&mut env, &class, self.activity.as_obj());
         if result.is_err() && env.exception_check().unwrap_or(false) {
             let _ = env.exception_describe();
             let _ = env.exception_clear();
         }
         Ok(result?)
+    }
+
+    /// Shows the window the picture is drawn into.
+    fn open_video(&self, width: i32, height: i32) -> Result<bool> {
+        self.call_on(&self.video, |env, class, activity| {
+            env.call_static_method(class, "open", "(Landroid/app/Activity;II)Z", &[activity.into(), width.into(), height.into()])?.z()
+        })
+    }
+
+    /// Where the picture goes, or `None` while the app is in the background.
+    fn video_surface(&self) -> Result<Option<NativeWindow>> {
+        self.call_on(&self.video, |env, class, _| {
+            let surface = env.call_static_method(class, "surface", "()Landroid/view/Surface;", &[])?.l()?;
+            if surface.is_null() {
+                return Ok(None);
+            }
+            // SAFETY: a live JNIEnv and a Surface object.
+            let window = unsafe { NativeWindow::from_surface(env.get_raw().cast(), surface.as_raw().cast()) };
+            env.delete_local_ref(surface)?;
+            Ok(window)
+        })
+    }
+
+    fn close_video(&self) -> Result<()> {
+        self.call_on(&self.video, |env, class, activity| {
+            env.call_static_method(class, "close", "(Landroid/app/Activity;)V", &[activity.into()])?.v()
+        })
     }
 
     fn ask(&self, method: &str) -> Result<bool> {
@@ -477,10 +527,15 @@ pub fn start_helper(asked: bool) {
     if !asked && !self_adb::has_key(&java.data_dir) {
         return;
     }
+    if asked {
+        ASKED.store(true, Ordering::SeqCst);
+    }
+    // A quiet try may be running; it picks the request up when it ends.
     if STARTING.swap(true, Ordering::SeqCst) {
         return;
     }
-    let spawned = std::thread::Builder::new().name("start-helper".into()).spawn(move || {
+    let spawned = std::thread::Builder::new().name("start-helper".into()).spawn(move || loop {
+        let asked = ASKED.swap(false, Ordering::SeqCst);
         if !asked {
             // A helper from before may still be running; it reconnects within 3 seconds.
             std::thread::sleep(Duration::from_secs(5));
@@ -497,6 +552,10 @@ pub fn start_helper(asked: bool) {
         }
         let _ = java.plain("codeDone");
         STARTING.store(false, Ordering::SeqCst);
+        // Switched on while this try ran: try again, this time with the setup steps.
+        if !ASKED.load(Ordering::SeqCst) || STARTING.swap(true, Ordering::SeqCst) {
+            break;
+        }
     });
     if let Err(e) = spawned {
         STARTING.store(false, Ordering::SeqCst);
@@ -626,6 +685,25 @@ async fn launch(adb: &mut SelfAdb, port: u16, limit: Duration) -> Result<()> {
 
 // ---------------------------------------------------------------- playback
 
+/// Moves the picture aside for the app's bar at the top and its message at the bottom
+/// (their sizes are in ui/screens.slint: 9.5rem, and 9.2rem from the bottom; 56.25rem high).
+pub fn video_insets(top: bool, bottom: bool) {
+    use std::sync::atomic::AtomicU8;
+    static LAST: AtomicU8 = AtomicU8::new(0);
+    let now = u8::from(top) | u8::from(bottom) << 1;
+    if LAST.swap(now, Ordering::Relaxed) == now {
+        return;
+    }
+    let Some(java) = JAVA.get() else { return };
+    let (top, bottom) = (if top { 170 } else { 0 }, if bottom { 175 } else { 0 });
+    let moved = java.call_on(&java.video, |env, class, activity| {
+        env.call_static_method(class, "insets", "(Landroid/app/Activity;II)V", &[activity.into(), top.into(), bottom.into()])?.v()
+    });
+    if let Err(e) = moved {
+        warn!(error = format!("{e:#}"), "can't move the picture");
+    }
+}
+
 struct AndroidMedia {
     on_frame: FrameSink,
 }
@@ -633,9 +711,14 @@ struct AndroidMedia {
 struct Playing {
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
+    key_frame_needed: Arc<AtomicBool>,
 }
 
-impl MediaSession for Playing {}
+impl MediaSession for Playing {
+    fn needs_key_frame(&self) -> bool {
+        self.key_frame_needed.load(Ordering::Relaxed)
+    }
+}
 
 impl Drop for Playing {
     fn drop(&mut self) {
@@ -649,20 +732,23 @@ impl Drop for Playing {
 impl MediaBackend for AndroidMedia {
     fn start(&self, cfg: &Config, params: &MediaParams) -> Result<Box<dyn MediaSession>> {
         let socket = UdpSocket::bind(("0.0.0.0", params.rtp_port)).with_context(|| format!("UDP port {}", params.rtp_port))?;
-        socket.set_read_timeout(Some(Duration::from_millis(50)))?;
+        socket.set_read_timeout(Some(Duration::from_millis(10)))?;
         let _ = socket2_buffer(&socket);
         let (width, height) = params.video.map(|v| (v.width as i32, v.height as i32)).unwrap_or((1920, 1080));
         let audio = params.audio.filter(|_| cfg.audio.enabled);
         let stop = Arc::new(AtomicBool::new(false));
         let on_frame = self.on_frame.clone();
         let running = stop.clone();
+        let key_frame_needed = Arc::new(AtomicBool::new(false));
+        let needed = key_frame_needed.clone();
         let thread = std::thread::Builder::new().name("lumacast-media".into()).spawn(move || {
-            if let Err(e) = play(socket, width, height, audio, on_frame, &running) {
+            let played = Video::new(width, height, on_frame, needed).and_then(|video| play(socket, video, audio, &running));
+            if let Err(e) = played {
                 error!(error = format!("{e:#}"), "playback stopped");
             }
         })?;
         info!(width, height, ?audio, "playback started");
-        Ok(Box::new(Playing { stop, thread: Some(thread) }))
+        Ok(Box::new(Playing { stop, thread: Some(thread), key_frame_needed }))
     }
 }
 
@@ -683,38 +769,221 @@ fn socket2_buffer(socket: &UdpSocket) -> std::io::Result<()> {
     if rc == 0 { Ok(()) } else { Err(std::io::Error::last_os_error()) }
 }
 
-fn video_decoder(reader: &ImageReader, width: i32, height: i32) -> Result<MediaCodec> {
-    let codec = MediaCodec::from_decoder_type("video/avc").ok_or_else(|| anyhow!("no H.264 decoder"))?;
+/// Decodes H.264 and puts it on the screen. The decoder is replaced when it fails, and when
+/// the app comes back from the background with a new place to draw.
+struct Video {
+    to: Screen,
+    size: (i32, i32),
+    decoder: Option<MediaCodec>,
+    retry_at: std::time::Instant,
+    /// A new decoder can only start at a key frame.
+    key_frame_needed: Arc<AtomicBool>,
+}
+
+enum Screen {
+    Window(&'static Java),
+    Images(ImageReader, FrameSink),
+}
+
+impl Video {
+    fn new(width: i32, height: i32, on_frame: FrameSink, key_frame_needed: Arc<AtomicBool>) -> Result<Self> {
+        let window = JAVA.get().filter(|java| {
+            java.open_video(width, height).unwrap_or_else(|e| {
+                warn!(error = format!("{e:#}"), "no video window");
+                false
+            })
+        });
+        let to = match window {
+            Some(java) => Screen::Window(java),
+            None => {
+                warn!("drawing the picture through the app, which is slower");
+                // Two images is the least acquire_latest_image works with. More would make the
+                // decoder need more buffers than some have (the Mi Box S has fewer than 9).
+                let (format, usage) = (ImageFormat::YUV_420_888, HardwareBufferUsage::CPU_READ_OFTEN);
+                Screen::Images(ImageReader::new_with_usage(width, height, format, usage, 2).context("creating ImageReader")?, on_frame)
+            }
+        };
+        Ok(Self { to, size: (width, height), decoder: None, retry_at: std::time::Instant::now(), key_frame_needed })
+    }
+
+    fn surface(&self) -> Result<Option<NativeWindow>> {
+        match &self.to {
+            Screen::Window(java) => java.video_surface(),
+            Screen::Images(reader, _) => Ok(Some(reader.window().context("ImageReader surface")?)),
+        }
+    }
+
+    fn start(&mut self) -> Result<()> {
+        let Some(surface) = self.surface()? else { return Ok(()) };
+        let own = MediaCodec::from_decoder_type("video/avc").ok_or_else(|| anyhow!("no H.264 decoder"))?;
+        let decoder = start_video_decoder(own, &surface, self.size).or_else(|e| {
+            warn!(error = format!("{e:#}"), "the device's H.264 decoder didn't start, using the software one");
+            let software = ["c2.android.avc.decoder", "OMX.google.h264.decoder"].into_iter().find_map(MediaCodec::from_codec_name);
+            start_video_decoder(software.ok_or(e)?, &surface, self.size)
+        })?;
+        self.decoder = Some(decoder);
+        self.key_frame_needed.store(true, Ordering::Relaxed);
+        Ok(())
+    }
+
+    fn push(&mut self, data: &[u8], pts_us: i64) {
+        if self.decoder.is_none() {
+            if std::time::Instant::now() < self.retry_at {
+                return;
+            }
+            self.retry_at = std::time::Instant::now() + Duration::from_millis(500);
+            if let Err(e) = self.start() {
+                warn!(error = format!("{e:#}"), "can't decode the picture");
+            }
+        }
+        let Some(decoder) = &self.decoder else { return };
+        if self.key_frame_needed.load(Ordering::Relaxed) {
+            if !has_key_frame(data) {
+                return;
+            }
+            self.key_frame_needed.store(false, Ordering::Relaxed);
+        }
+        if let Err(e) = queue(decoder, data, pts_us) {
+            self.failed(e);
+        }
+    }
+
+    /// Puts decoded frames on the screen.
+    fn show(&mut self) {
+        if let Err(e) = self.try_show() {
+            self.failed(e);
+        }
+    }
+
+    fn try_show(&self) -> Result<()> {
+        let Some(decoder) = &self.decoder else { return Ok(()) };
+        loop {
+            match decoder.dequeue_output_buffer(Duration::ZERO)? {
+                DequeuedOutputBufferInfoResult::Buffer(out) => decoder.release_output_buffer(out, true)?,
+                DequeuedOutputBufferInfoResult::TryAgainLater => break,
+                _ => {}
+            }
+        }
+        if let Screen::Images(reader, on_frame) = &self.to {
+            if let AcquireResult::Image(image) = reader.acquire_latest_image()? {
+                if let Some(rgba) = yuv_to_rgba(&image) {
+                    on_frame(rgba);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn failed(&mut self, e: anyhow::Error) {
+        warn!(error = format!("{e:#}"), "the picture stopped, starting it again");
+        self.decoder = None;
+    }
+}
+
+impl Drop for Video {
+    fn drop(&mut self) {
+        if let Some(decoder) = self.decoder.take() {
+            let _ = decoder.stop();
+        }
+        if let Screen::Window(java) = self.to {
+            let _ = java.close_video();
+        }
+    }
+}
+
+/// Whether an H.264 frame (Annex B) holds a picture that needs no earlier ones.
+fn has_key_frame(data: &[u8]) -> bool {
+    data.windows(4).any(|w| w[..3] == [0, 0, 1] && w[3] & 0x1f == 5)
+}
+
+fn start_video_decoder(codec: MediaCodec, surface: &NativeWindow, (width, height): (i32, i32)) -> Result<MediaCodec> {
     let mut format = MediaFormat::new();
     format.set_str("mime", "video/avc");
     format.set_i32("width", width);
     format.set_i32("height", height);
     format.set_i32("low-latency", 1);
-    let window = reader.window().context("ImageReader surface")?;
-    codec.configure(&format, Some(&window), MediaCodecDirection::Decoder).context("configuring H.264 decoder")?;
+    codec.configure(&format, Some(surface), MediaCodecDirection::Decoder).context("configuring H.264 decoder")?;
     codec.start().context("starting H.264 decoder")?;
     Ok(codec)
 }
 
-fn audio_output() -> Result<AudioStream> {
-    let stream = AudioStreamBuilder::new()?
-        .direction(AudioDirection::Output)
-        .format(AudioFormat::PCM_I16)
-        .channel_count(2)
-        .sample_rate(48_000)
-        .performance_mode(AudioPerformanceMode::LowLatency)
-        .open_stream()
-        .context("opening audio output")?;
-    stream.request_start()?;
-    Ok(stream)
+/// Plays sound: a short queue evens out the network, because a stream that runs dry crackles.
+struct Sound {
+    /// `None` when the source sends plain PCM.
+    decoder: Option<MediaCodec>,
+    stream: AudioStream,
+    /// Interleaved stereo PCM16 waiting for the stream.
+    waiting: VecDeque<i16>,
+    filling: bool,
+    ran_dry: i32,
 }
 
-/// The audio output, with a decoder in front unless the source sends plain PCM.
-fn audio_player(audio: AudioCodec) -> Result<(Option<MediaCodec>, AudioStream)> {
-    match audio {
-        AudioCodec::Aac => Ok((Some(aac_decoder()?), audio_output()?)),
-        AudioCodec::Lpcm => Ok((None, audio_output()?)),
-        other => Err(anyhow!("{other:?} sound isn't supported")),
+impl Sound {
+    /// Stereo samples at 48 kHz in `ms` milliseconds.
+    const fn samples(ms: usize) -> usize {
+        ms * 48 * 2
+    }
+    const START_AT: usize = Self::samples(60);
+    /// More than this is delay: skip ahead.
+    const AT_MOST: usize = Self::samples(250);
+
+    fn new(audio: AudioCodec) -> Result<Self> {
+        let decoder = match audio {
+            AudioCodec::Aac => Some(aac_decoder()?),
+            AudioCodec::Lpcm => None,
+            other => return Err(anyhow!("{other:?} sound isn't supported")),
+        };
+        let stream = AudioStreamBuilder::new()?
+            .direction(AudioDirection::Output)
+            .format(AudioFormat::PCM_I16)
+            .channel_count(2)
+            .sample_rate(48_000)
+            .open_stream()
+            .context("opening audio output")?;
+        stream.request_start()?;
+        Ok(Self { decoder, stream, waiting: VecDeque::new(), filling: true, ran_dry: 0 })
+    }
+
+    /// Hands decoded sound to the stream, as much as fits without waiting.
+    fn play(&mut self) -> Result<()> {
+        if let Some(decoder) = &self.decoder {
+            loop {
+                match decoder.dequeue_output_buffer(Duration::ZERO)? {
+                    DequeuedOutputBufferInfoResult::Buffer(out) => {
+                        self.waiting.extend(out.buffer().chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])));
+                        decoder.release_output_buffer(out, false)?;
+                    }
+                    DequeuedOutputBufferInfoResult::TryAgainLater => break,
+                    _ => {}
+                }
+            }
+        }
+        if self.waiting.len() > Self::AT_MOST {
+            self.waiting.drain(..self.waiting.len() - Self::START_AT);
+        }
+        let ran_dry = self.stream.x_run_count();
+        if ran_dry != self.ran_dry {
+            self.ran_dry = ran_dry;
+            self.filling = true;
+        }
+        if self.filling && self.waiting.len() < Self::START_AT {
+            return Ok(());
+        }
+        self.filling = false;
+        let pcm = self.waiting.make_contiguous();
+        // SAFETY: `pcm` holds `len / 2` interleaved stereo PCM16 frames.
+        let written = unsafe { self.stream.write(pcm.as_ptr().cast(), (pcm.len() / 2) as i32, 0) }?;
+        self.waiting.drain(..written as usize * 2);
+        Ok(())
+    }
+}
+
+impl Drop for Sound {
+    fn drop(&mut self) {
+        if let Some(decoder) = &self.decoder {
+            let _ = decoder.stop();
+        }
+        let _ = self.stream.request_stop();
     }
 }
 
@@ -745,21 +1014,10 @@ fn queue(codec: &MediaCodec, data: &[u8], pts_us: i64) -> Result<()> {
     Ok(())
 }
 
-fn play(socket: UdpSocket, width: i32, height: i32, audio: Option<AudioCodec>, on_frame: FrameSink, running: &AtomicBool) -> Result<()> {
-    let reader = ImageReader::new_with_usage(width, height, ImageFormat::YUV_420_888, HardwareBufferUsage::CPU_READ_OFTEN, 4)
-        .context("creating ImageReader")?;
-    let video = video_decoder(&reader, width, height)?;
-    let sound = if let Some(audio) = audio {
-        match audio_player(audio) {
-            Ok(a) => Some(a),
-            Err(e) => {
-                warn!(error = format!("{e:#}"), "no sound");
-                None
-            }
-        }
-    } else {
-        None
-    };
+fn play(socket: UdpSocket, mut video: Video, audio: Option<AudioCodec>, running: &AtomicBool) -> Result<()> {
+    let mut sound = audio.and_then(|audio| {
+        Sound::new(audio).inspect_err(|e| warn!(error = format!("{e:#}"), "no sound")).ok()
+    });
 
     let mut demux = Demuxer::new();
     let mut packet = vec![0u8; 65_536];
@@ -768,17 +1026,15 @@ fn play(socket: UdpSocket, width: i32, height: i32, audio: Option<AudioCodec>, o
             Ok(n) => {
                 for frame in demux.push_rtp(&packet[..n]) {
                     match frame.kind {
-                        StreamKind::H264 => queue(&video, &frame.data, frame.pts_us)?,
+                        StreamKind::H264 => video.push(&frame.data, frame.pts_us),
                         StreamKind::Aac => {
-                            if let Some((Some(codec), _)) = &sound {
-                                queue(codec, &frame.data, frame.pts_us)?;
+                            if let Some(Sound { decoder: Some(decoder), .. }) = &sound {
+                                queue(decoder, &frame.data, frame.pts_us)?;
                             }
                         }
                         StreamKind::Lpcm => {
-                            if let Some((None, stream)) = &sound {
-                                let pcm = lpcm_samples(&frame.data);
-                                // SAFETY: `pcm` holds `len / 2` interleaved stereo PCM16 frames.
-                                let _ = unsafe { stream.write(pcm.as_ptr().cast(), (pcm.len() / 2) as i32, 5_000_000) };
+                            if let Some(sound) = &mut sound {
+                                sound.waiting.extend(lpcm_samples(&frame.data));
                             }
                         }
                     }
@@ -788,43 +1044,14 @@ fn play(socket: UdpSocket, width: i32, height: i32, audio: Option<AudioCodec>, o
             Err(e) => return Err(e.into()),
         }
 
-        // Video: render decoded frames into the ImageReader, then hand the newest to the UI.
-        loop {
-            match video.dequeue_output_buffer(Duration::ZERO)? {
-                DequeuedOutputBufferInfoResult::Buffer(out) => video.release_output_buffer(out, true)?,
-                DequeuedOutputBufferInfoResult::TryAgainLater => break,
-                _ => {}
-            }
-        }
-        if let AcquireResult::Image(image) = reader.acquire_latest_image()? {
-            if let Some(rgba) = yuv_to_rgba(&image) {
-                on_frame(rgba);
-            }
-        }
+        video.show();
 
-        // Audio: decoded PCM straight to AAudio.
-        if let Some((Some(codec), stream)) = &sound {
-            loop {
-                match codec.dequeue_output_buffer(Duration::ZERO)? {
-                    DequeuedOutputBufferInfoResult::Buffer(out) => {
-                        let pcm = out.buffer();
-                        let frames = (pcm.len() / 4) as i32;
-                        // SAFETY: `pcm` holds `frames` interleaved stereo PCM16 frames.
-                        let _ = unsafe { stream.write(pcm.as_ptr().cast(), frames, 5_000_000) };
-                        codec.release_output_buffer(out, false)?;
-                    }
-                    DequeuedOutputBufferInfoResult::TryAgainLater => break,
-                    _ => {}
-                }
-            }
+        if let Some(Err(e)) = sound.as_mut().map(Sound::play) {
+            // Happens when the TV switches its sound output, e.g. to headphones.
+            warn!(error = format!("{e:#}"), "sound stopped, starting it again");
+            drop(sound.take());
+            sound = audio.and_then(|audio| Sound::new(audio).ok());
         }
-    }
-    let _ = video.stop();
-    if let Some((codec, stream)) = sound {
-        if let Some(codec) = codec {
-            let _ = codec.stop();
-        }
-        let _ = stream.request_stop();
     }
     Ok(())
 }

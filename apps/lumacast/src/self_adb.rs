@@ -67,9 +67,32 @@ pub fn has_key(dir: &Path) -> bool {
     dir.join("adbkey").exists()
 }
 
+/// Makes the key file. libadb would do it, but it saves a new key with a hard link, which
+/// Android refuses to every app ("Permission denied (os error 13)"). A rename is allowed.
+fn create_key(dir: &Path, name: KeyName<'_>) -> Result<()> {
+    let key = AdbKey::generate(&mut OsRng, name).map_err(|e| anyhow!("{e}"))?;
+    let pem = key.to_pkcs8_pem().map_err(|e| anyhow!("{e}"))?;
+    std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+    let unfinished = dir.join("adbkey.new");
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let save = || -> std::io::Result<()> {
+        let mut file = options.open(&unfinished)?;
+        std::io::Write::write_all(&mut file, pem.as_bytes())?;
+        file.sync_all()?;
+        std::fs::rename(&unfinished, dir.join("adbkey"))
+    };
+    save().with_context(|| format!("saving LunaCast's debugging key in {}", dir.display()))
+}
+
 impl SelfAdb {
     pub fn open(dir: &Path) -> Result<Self> {
         let name = KeyName::new("LunaCast@this-device").map_err(|e| anyhow!("{e}"))?;
+        if !has_key(dir) {
+            create_key(dir, name)?;
+        }
         let key = store::load_or_generate(dir, &mut OsRng, name).map_err(|e| anyhow!("{e}"))?;
         let identity = TlsIdentity::from_key(&key, &mut OsRng).map_err(|e| anyhow!("{e}"))?;
         let tls = TlsClientConfig::adb(&identity).map_err(|e| anyhow!("{e}"))?;
@@ -234,6 +257,23 @@ mod tests {
         let hi = web.max(wireless).max(classic);
         let open = open_ports(lo, hi).await;
         assert!([web, wireless, classic].iter().all(|p| open.contains(p)));
+    }
+
+    /// Android remembers the key, so it must stay the same, and only LunaCast may read it.
+    #[test]
+    fn key_is_made_once_and_kept_private() {
+        let dir = std::env::temp_dir().join(format!("lunacast-key-{}", std::process::id()));
+        SelfAdb::open(&dir).unwrap();
+        let first = std::fs::read(dir.join("adbkey")).unwrap();
+        SelfAdb::open(&dir).unwrap();
+        assert_eq!(first, std::fs::read(dir.join("adbkey")).unwrap());
+        assert!(!dir.join("adbkey.new").exists());
+        #[cfg(unix)]
+        {
+            let mode = std::os::unix::fs::MetadataExt::mode(&std::fs::metadata(dir.join("adbkey")).unwrap());
+            assert_eq!(mode & 0o777, 0o600);
+        }
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[tokio::test]

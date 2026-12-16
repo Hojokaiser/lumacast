@@ -16,6 +16,11 @@
     <!-- The pairing code for starting the helper without a PC is typed into a notification. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Lets the app ask whether adb may announce a Miracast receiver here (Android 11 and 12). -->
+    <queries>
+        <package android:name="com.android.shell" />
+    </queries>
+
     <application
         android:label="LunaCast"
         android:icon="@drawable/ic_launcher"
@@ -29,6 +34,7 @@
             android:exported="true"
             android:banner="@drawable/banner"
             android:screenOrientation="landscape"
+            android:windowSoftInputMode="stateAlwaysHidden"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|screenLayout|uiMode|navigation">
             <meta-data android:name="android.app.lib_name" android:value="lumacast" />
             <intent-filter>

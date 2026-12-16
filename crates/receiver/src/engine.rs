@@ -41,6 +41,8 @@ pub enum Status {
     },
     /// `step`: 0 = source found, 1 = agreeing on formats, 2 = starting the stream.
     Connecting { source: String, step: u8 },
+    /// The sender asked for a PIN: show it large, so it can be typed on the sender.
+    ShowPin { source: String, pin: String },
     Casting(CastInfo),
     /// The engine could not run at all (e.g. port 7250 is in use).
     Failed(String),
@@ -352,6 +354,8 @@ async fn run_session(
     // The first key frame is often sent before playback listens, and phones repeat it only
     // every 15 s or so. Ask for fresh ones shortly after the start.
     let mut key_frames: Vec<tokio::time::Instant> = Vec::new();
+    let mut picture_check = tokio::time::interval(Duration::from_millis(500));
+    picture_check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
 
     loop {
         let next_key_frame = key_frames.first().copied();
@@ -362,6 +366,12 @@ async fn run_session(
                 if let Some(request) = sink.request_idr() {
                     debug!("asking for a key frame");
                     stream.write_all(&request.to_bytes()).await?;
+                }
+                continue;
+            }
+            _ = picture_check.tick(), if playback.is_some() => {
+                if key_frames.is_empty() && playback.as_ref().is_some_and(|p| p.needs_key_frame()) {
+                    key_frames.push(tokio::time::Instant::now());
                 }
                 continue;
             }

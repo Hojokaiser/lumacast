@@ -253,6 +253,8 @@ impl Phones {
 pub struct ConnectingView {
     pub source: String,
     pub step: u8,
+    /// Shown large while the sender waits for it to be typed in.
+    pub pin: Option<String>,
 }
 
 pub struct UiState {
@@ -386,7 +388,7 @@ impl UiState {
             screen: Screen::Ready,
             status: Status::Starting,
             last_error: None,
-            connecting: ConnectingView { source: String::new(), step: 0 },
+            connecting: ConnectingView { source: String::new(), step: 0, pin: None },
             cast_stats: String::new(),
             cast_source: String::new(),
             win_k: match platform {
@@ -432,11 +434,21 @@ impl UiState {
                 }
             }
             Status::Connecting { source, step } => {
-                self.connecting = ConnectingView { source: source.clone(), step: *step };
+                self.connecting = ConnectingView { source: source.clone(), step: *step, pin: None };
                 if self.screen == Screen::Settings && self.editing_name {
                     self.editing_name = false;
                     fx.push(Effect::FocusMain);
                 }
+                self.screen = Screen::Connecting;
+                self.last_error = None;
+            }
+            Status::ShowPin { source, pin } => {
+                self.connecting = ConnectingView { source: source.clone(), step: 0, pin: Some(pin.clone()) };
+                if self.screen == Screen::Settings && self.editing_name {
+                    self.editing_name = false;
+                    fx.push(Effect::FocusMain);
+                }
+                // The PIN must be seen even when the settings are open.
                 self.screen = Screen::Connecting;
                 self.last_error = None;
             }
@@ -1094,7 +1106,7 @@ impl UiState {
             WinK::Unsupported(why) if windows => format!("This PC can't appear in Win + K: {why}. GNOME Network Displays can still cast to it over your network."),
             WinK::Unsupported(why) => format!("Phones and Win + K can't find this TV: {why}. Linux PCs can still cast to it over your network with GNOME Network Displays."),
             WinK::Failed(why) if windows => format!("Windows PCs can't see this PC in Win + K yet: {why}. Keep Wi-Fi switched on, even on Ethernet: Windows finds receivers by Wi-Fi."),
-            WinK::Failed(why) => format!("The helper is running but Windows can't see this TV yet: {why}. Check that the TV's Wi-Fi is switched on."),
+            WinK::Failed(why) => format!("The helper is running but Windows can't see this TV yet: {why}. Check that Wi-Fi is switched on."),
         };
         Some(Row::new(RowId::Static, RowKind::Card, "Visible in Win + K").value(text))
     }

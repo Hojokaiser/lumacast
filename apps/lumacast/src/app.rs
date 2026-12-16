@@ -338,10 +338,12 @@ impl Controller {
                 }
                 Effect::Toast(text) => {
                     self.window.set_toast(text.into());
+                    self.make_room_for_controls();
                     let weak = Rc::downgrade(self);
                     self.toast_timer.start(TimerMode::SingleShot, Duration::from_millis(2500), move || {
                         if let Some(c) = weak.upgrade() {
                             c.window.set_toast(SharedString::new());
+                            c.make_room_for_controls();
                         }
                     });
                 }
@@ -387,7 +389,18 @@ impl Controller {
         });
     }
 
+    /// Android: the picture lies over this window, so it moves aside for the controls.
+    fn make_room_for_controls(&self) {
+        #[cfg(target_os = "android")]
+        {
+            let s = self.state.borrow();
+            let casting = s.screen == Screen::Casting;
+            crate::android::video_insets(casting && s.overlay, casting && !self.window.get_toast().is_empty());
+        }
+    }
+
     fn render(&self) {
+        self.make_room_for_controls();
         let s = self.state.borrow();
         let w = &self.window;
         w.set_screen(s.screen.index());
@@ -403,9 +416,15 @@ impl Controller {
         );
         w.set_error_text(s.last_error.clone().unwrap_or_default().into());
 
+        w.set_windows_finds_it(!matches!(s.win_k, Some(crate::state::WinK::Unsupported(_))));
+
         // Connecting
         let source = if s.screen == Screen::Casting { &s.cast_source } else { &s.connecting.source };
         w.set_source_name(source.as_str().into());
+        // "12345678" reads better as "1234 5678".
+        let pin = s.connecting.pin.as_deref().unwrap_or_default();
+        let spaced = if pin.len() == 8 { format!("{} {}", &pin[..4], &pin[4..]) } else { pin.to_owned() };
+        w.set_pin(spaced.into());
         let labels = [
             format!("Found {}", s.connecting.source),
             "Agreeing on picture and sound".to_owned(),
@@ -497,7 +516,7 @@ pub fn run(platform: Platform, config_path: PathBuf, media: Arc<dyn MediaBackend
         address: discovery::default_route_ipv4().map(|ip| ip.to_string()),
         link: link_label(),
         host: discovery::advertised_host(&cfg),
-        version: env!("CARGO_PKG_VERSION").into(),
+        version: lumacast_receiver::VERSION.trim().into(),
     };
 
     let window = AppWindow::new()?;
@@ -600,6 +619,7 @@ mod tour {
             })),
             ("6-settings-about", Box::new(|c| c.apply(|s| s.click_tab(4)))),
             ("7-connecting", Box::new(|c| c.on_status(Status::Connecting { source: "DESKTOP-7Q2".into(), step: 1 }))),
+            ("7b-pin", Box::new(|c| c.on_status(Status::ShowPin { source: "Galaxy A24".into(), pin: "40318585".into() }))),
             ("8-casting", Box::new(|c| {
                 c.on_status(Status::Casting(CastInfo {
                     source: "DESKTOP-7Q2".into(),

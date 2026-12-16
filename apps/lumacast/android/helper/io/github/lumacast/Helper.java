@@ -78,18 +78,6 @@ public final class Helper {
         Context system = (Context) activityThread.getMethod("getSystemContext").invoke(thread);
         Context context = new ShellContext(system);
 
-        manager = (WifiP2pManager) context.getSystemService(Context.WIFI_P2P_SERVICE);
-        if (manager == null) {
-            log("this device has no Wi-Fi Direct");
-            System.exit(2);
-        }
-        // No lambdas anywhere: android.jar has no LambdaMetafactory to compile them against.
-        channel = manager.initialize(context, Looper.getMainLooper(), new WifiP2pManager.ChannelListener() {
-            @Override public void onChannelDisconnected() {
-                log("Wi-Fi Direct channel lost");
-            }
-        });
-
         Thread link = new Thread(new Runnable() {
             @Override public void run() {
                 linkLoop();
@@ -97,14 +85,43 @@ public final class Helper {
         }, "lumacast-link");
         link.setDaemon(true);
         link.start();
-        main.post(WATCH);
+        manager = (WifiP2pManager) context.getSystemService(Context.WIFI_P2P_SERVICE);
+        if (manager == null) {
+            log("this device has no Wi-Fi Direct");
+            System.exit(2);
+        }
+        // No lambdas anywhere: android.jar has no LambdaMetafactory to compile them against.
+        final Context ctx = context;
+        Thread connect = new Thread(new Runnable() {
+            @Override public void run() {
+                log("connecting to Wi-Fi Direct");
+                final WifiP2pManager.Channel c = manager.initialize(ctx, Looper.getMainLooper(), new WifiP2pManager.ChannelListener() {
+                    @Override public void onChannelDisconnected() {
+                        log("Wi-Fi Direct channel lost");
+                    }
+                });
+                log("connected to Wi-Fi Direct");
+                main.post(new Runnable() {
+                    @Override public void run() {
+                        channel = c;
+                        main.post(WATCH);
+                        if (pending != null) pending.run();
+                    }
+                });
+            }
+        }, "lumacast-p2p-connect");
+        connect.setDaemon(true);
+        connect.start();
+
         Looper.loop();
     }
+
+    private static String lastLinkError = "";
 
     /** Stays connected to the app; reconnects when the app restarts. */
     private static void linkLoop() {
         while (true) {
-            try (Socket socket = new Socket(InetAddress.getLoopbackAddress(), PORT)) {
+            try (Socket socket = new Socket(InetAddress.getByAddress(new byte[] {127, 0, 0, 1}), PORT)) {
                 toApp = socket.getOutputStream();
                 send("HELLO 1 sdk=" + Build.VERSION.SDK_INT + " supported=" + supportReason());
                 reportWifiDriver();
@@ -119,13 +136,16 @@ public final class Helper {
                         final byte[] mice = hex(p[3]);
                         main.post(new Runnable() {
                             @Override public void run() {
-                                publish(name, wfd, mice);
+                                publishWhenConnected(name, wfd, mice);
                             }
                         });
                     }
                 }
             } catch (Exception e) {
                 // App not running (yet): nothing to advertise.
+                String why = String.valueOf(e);
+                if (!why.equals(lastLinkError)) log("can't reach the app: " + why);
+                lastLinkError = why;
             }
             toApp = null;
             main.post(new Runnable() {
@@ -223,7 +243,41 @@ public final class Helper {
     private static volatile boolean nativeWfd = false;
     private static volatile boolean keepDiscoverable = false;
 
+    /** Run once the Wi-Fi Direct channel exists (main thread). */
+    private static Runnable pending;
+
+    private static void publishWhenConnected(final String name, final byte[] wfd, final byte[] mice) {
+        if (channel != null) {
+            publish(name, wfd, mice);
+            return;
+        }
+        stateSent = false;
+        pending = new Runnable() {
+            @Override public void run() {
+                pending = null;
+                publish(name, wfd, mice);
+            }
+        };
+        main.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (channel == null && !stateSent) {
+                    log("Wi-Fi Direct never answered");
+                    send("STATE unsupported Android's Wi-Fi Direct doesn't start on this device, so phones can't connect to it");
+                }
+            }
+        }, 20000);
+    }
+
     private static void publish(final String name, final byte[] wfdSubelements, final byte[] miceExtension) {
+        stateSent = false;
+        // Android doesn't answer at all while its Wi-Fi Direct can't start, so the app would wait forever.
+        main.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (stateSent) return;
+                log("no answer from Wi-Fi Direct after 20 s");
+                send("STATE unsupported Android's Wi-Fi Direct doesn't start on this device, so phones can't connect to it");
+            }
+        }, 20000);
         setDeviceName(name);
         // 1. Announce as a Miracast sink the way Android's own receivers do (phones need this).
         setWfdInfo(true, new Runnable() {
@@ -237,8 +291,8 @@ public final class Helper {
                 } else if (Build.VERSION.SDK_INT >= 33) {
                     send("STATE error its Wi-Fi driver doesn't allow extra Wi-Fi Direct data");
                 } else {
-                    send("STATE error this Android version doesn't let the helper announce a Miracast receiver"
-                            + " (CONFIGURE_WIFI_DISPLAY is not granted to adb shell here)");
+                    log("no CONFIGURE_WIFI_DISPLAY for adb shell on this Android version");
+                    send("STATE unsupported Android refused to let the helper announce a Miracast receiver (adb has no CONFIGURE_WIFI_DISPLAY here)");
                 }
             }
         });
@@ -363,6 +417,8 @@ public final class Helper {
     };
 
     private static void withdraw() {
+        pending = null;
+        if (channel == null) return;
         keepDiscoverable = false;
         main.removeCallbacks(DISCOVER);
         if (nativeWfd) setWfdInfo(false, null);
@@ -378,7 +434,11 @@ public final class Helper {
         try {
             Method m = WifiP2pManager.class.getMethod("setDeviceName",
                     WifiP2pManager.Channel.class, String.class, WifiP2pManager.ActionListener.class);
-            m.invoke(manager, channel, name, listener("device name", NOTHING));
+            m.invoke(manager, channel, name, new WifiP2pManager.ActionListener() {
+                // Best effort: the announce step that follows reports whether it worked.
+                @Override public void onSuccess() { log("device name: ok"); }
+                @Override public void onFailure(int reason) { log("device name failed: " + reason); }
+            });
         } catch (Throwable t) {
             log("can't set the Wi-Fi Direct name: " + t);
         }
@@ -527,7 +587,11 @@ public final class Helper {
         return s.replace('\t', ' ').replace('\n', ' ');
     }
 
+    /** Set once the app has been told how announcing went. */
+    private static volatile boolean stateSent = false;
+
     private static synchronized void send(String line) {
+        if (line.startsWith("STATE ")) stateSent = true;
         OutputStream out = toApp;
         if (out == null) return;
         try {

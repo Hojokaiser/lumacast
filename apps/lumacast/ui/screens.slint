@@ -5,6 +5,8 @@ import { Pill, Chip, Kbd, OptionChip, Toggle, Stepper } from "widgets.slint";
 // ---------------------------------------------------------------- Ready
 
 export component ReadyScreen inherits Rectangle {
+    // False when this device can't announce itself to phones and Win + K.
+    in property <bool> windows-finds-it: true;
     in property <string> name;
     in property <string> status;
     in property <bool> status-error;
@@ -56,7 +58,13 @@ export component ReadyScreen inherits Rectangle {
                 font-weight: 600;
             }
         }
-        HorizontalLayout {
+        if !root.windows-finds-it: Text {
+            text: "On a Linux PC on this network, cast with GNOME Network Displays";
+            color: Theme.muted;
+            font-size: 1.45rem;
+            horizontal-alignment: center;
+        }
+        if root.windows-finds-it: HorizontalLayout {
             alignment: center;
             spacing: 0.5rem;
             Text {
@@ -131,6 +139,8 @@ export component ReadyScreen inherits Rectangle {
 export component ConnectingScreen inherits Rectangle {
     in property <string> source;
     in property <[StepItem]> steps;
+    /// Non-empty when the sender asked for a PIN.
+    in property <string> pin;
     callback cancel();
 
     background: Theme.bg;
@@ -146,13 +156,27 @@ export component ConnectingScreen inherits Rectangle {
             font-weight: 800;
             horizontal-alignment: center;
         }
-        Text {
+        if root.pin == "": Text {
             text: "Over your network, so this screen stays on Wi-Fi.";
             color: Theme.muted;
             font-size: 1.45rem;
             horizontal-alignment: center;
         }
-        HorizontalLayout {
+        if root.pin != "": Text {
+            text: "Type this PIN on " + root.source + ":";
+            color: Theme.muted;
+            font-size: 1.8rem;
+            horizontal-alignment: center;
+        }
+        if root.pin != "": Text {
+            text: root.pin;
+            color: Theme.accent;
+            font-size: 7rem;
+            font-weight: 800;
+            letter-spacing: 0.3rem;
+            horizontal-alignment: center;
+        }
+        if root.pin == "": HorizontalLayout {
             alignment: center;
             padding-top: 2rem;
             VerticalLayout {

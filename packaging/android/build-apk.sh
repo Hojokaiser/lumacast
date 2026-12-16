@@ -64,18 +64,21 @@ done
 rm -rf "$check"
 
 echo "==> link APK with the Lumacast manifest"
-version=$(grep -m1 '^version' ../../Cargo.toml | cut -d'"' -f2)
+version=$(cat ../../VERSION)
+# Android needs a whole number that only grows: the build time in minutes since 1970.
+IFS=. read -r y mo d h mi <<< "$version"
+version_code=$(($(date -u -d "$y-$mo-$d $h:$mi" +%s) / 60))
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 "$tools/aapt2" compile --dir android/res -o "$work/res.zip"
 "$tools/aapt2" link -o "$work/base.apk" -I "$platform" --manifest "$here/AndroidManifest.xml" \
     --min-sdk-version 26 --target-sdk-version 34 \
-    --version-name "$version" --version-code "$(echo "$version" | awk -F. '{print $1*10000+$2*100+$3}')" \
+    --version-name "$version" --version-code "$version_code" \
     "$work/res.zip"
 echo "==> Win+K discovery helper (runs with adb-shell rights, see android/helper)"
 mkdir -p "$work/classes"
 javac -source 8 -target 8 -bootclasspath "$platform" -classpath "$platform" -nowarn -Xlint:-options \
-    -d "$work/classes" android/helper/io/github/lumacast/Helper.java android/app/io/github/lumacast/PairPrompt.java
+    -d "$work/classes" android/helper/io/github/lumacast/Helper.java android/app/io/github/lumacast/*.java
 "$tools/d8" --release --min-api 26 --lib "$platform" --output "$work" $(find "$work/classes" -name '*.class')
 (cd "$work" && unzip -q "$apk_dir/lumacast-unaligned.apk" 'lib/*' && zip -qr base.apk lib classes.dex)
 "$tools/zipalign" -p -f 4 "$work/base.apk" "$work/aligned.apk"

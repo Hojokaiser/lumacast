@@ -1,49 +1,56 @@
 # LunaCast
 
-Turn a Linux PC, Windows PC or Android TV into a wireless display. LunaCast is an open
+Turn a Linux PC into a wireless display. LunaCast is an open
 Miracast receiver: cast to it from a phone or PC with the casting already built in,
 with no extra app on the sending side. The receiver stays on your network while you cast.
 
-## Status: early preview (0.1.3)
+## Status: early preview
+
+Versions are named after their build time: `2026.12.16.06.22` was built on 16 December 2026 at 06:22.
 
 | Receiver on | State |
 |---|---|
-| Linux (Flatpak) | Works with a Samsung Galaxy A24 as the sender. Needs NetworkManager, wpa_supplicant and a Wi-Fi adapter with Wi-Fi Direct for phones. |
-| Windows 10 2004+ and 11 | Version 0.1.3 builds, but has not been tested on a PC yet. |
-| Android TV and Android | Version 0.1.3 builds, but has not been tested on a device yet. |
+| **Linux** | **Supported.** Tested with a Samsung Galaxy A24 (Smart View) and with GNOME Network Displays. Phones and Win + K need NetworkManager, wpa_supplicant and a Wi-Fi adapter with Wi-Fi Direct. |
+| Windows 10 2004+ and 11 | Builds, but not yet tested on a real PC. |
+| Android TV and Android | **On hold.** See the warning below. |
 
 Protected video (HDCP, used by many streaming services) is not supported and shows black.
 
+> [!WARNING]
+> **The Android receiver can't receive from phones or Win + K.**
+> Android only lets the system announce a Miracast receiver over Wi-Fi Direct. That needs the
+> `CONFIGURE_WIFI_DISPLAY` permission, which only apps signed by the device maker, or a rooted
+> device, can get. LunaCast's helper, which runs with Android's debugging rights, doesn't have it on
+> Android 12 and older. On the tested Mi Box S (Android 12), the firmware also has no Wi-Fi Direct at all.
+>
+> What does work on Android: casting from a Linux PC on the same network (GNOME Network Displays),
+> tested on a Mi Box S at 1080p.
+>
+> The code is still here. If you find a way, for example on a rooted device, with a device
+> maker's signature, or on a TV whose Android 13+ allows it, please open an issue or a pull request.
+
 ## Features
 
-- Cast from phones, Windows (Win + K) and GNOME Network Displays
+- Cast from phones, Windows (Win + K) and GNOME Network Displays to a Linux PC
 - Up to 1080p60 H.264 video with AAC or LPCM sound
 - Choose the name that other devices see
 - Shows your Wi-Fi and LAN hardware, and only offers the Wi-Fi settings it supports
 - Works with a keyboard, a mouse or a TV remote
 
-For Linux, Windows and Android steps on a fresh device, see [INSTALL.txt](INSTALL.txt).
+## Install
 
-## Install on Linux
+Download the files from this repository's **Releases** page. [INSTALL.txt](INSTALL.txt) has
+step-by-step instructions for each device.
 
-Download `lumacast-<version>.flatpak` from this repository's Releases page, then:
+On Linux there are two choices. Both include video and sound decoding, and need no internet:
 
-```sh
-flatpak install --user lumacast-<version>.flatpak
-flatpak run io.github.lumacast.Lumacast
-```
+- `lumacast-<version>-linux.AppImage`: make it executable and double-click it.
+- The folder `lumacast-<version>-flatpak`: install its four files in numbered order with `flatpak install --user -y <file>`.
 
 To let phones and Win + K find the PC, switch on **Settings → Receiver → Phones & Win + K**.
 LunaCast asks for the administrator password once and adds a D-Bus policy that lets your
 user set up Wi-Fi Direct. Switching the setting off removes it.
 [What it changes](packaging/dbus/README.md).
-
-## Android
-
-Network casting works after a normal install. To be found by phones and Win + K, LunaCast
-needs a helper that runs with Android's debugging rights, which you switch on yourself in
-Developer options. Most devices need Android 13 or newer for this.
-[Details](packaging/android/README.md).
 
 ## Privacy
 
