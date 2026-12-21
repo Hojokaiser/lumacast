@@ -18,15 +18,17 @@ if [ ! -f "$oh/libopenh264.so.7" ]; then
     name=libopenh264-2.5.1-linux64.7.so.bz2
     sum=82e436db8606433e3f823c7fff3269c43b3ba3f12510a851ef7b156b80ad1b11
     run() { "$here/lib/ld-linux-x86-64.so.2" --library-path "$here/lib" "$here/bin/$@"; }
-    ca=""
-    for f in /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt /etc/ssl/ca-bundle.pem /etc/ssl/cert.pem; do
-        [ -f "$f" ] && { ca="$f"; break; }
-    done
     url="https://ciscobinary.openh264.org/$name"
-    [ -n "$ca" ] || url="http://ciscobinary.openh264.org/$name"
+    # The host's own curl or wget (one of them is on practically every desktop Linux).
+    fetch() {
+        if command -v curl >/dev/null 2>&1; then curl -fsSL --max-time 120 -o "$1" "$url"
+        elif command -v wget >/dev/null 2>&1; then wget -q -T 120 -O "$1" "$url"
+        else echo "LunaCast: install curl or wget, then start LunaCast again." >&2; return 1
+        fi
+    }
     mkdir -p "$oh" && tmp=$(mktemp -d "$oh/.download.XXXXXX") && {
         echo "LunaCast: downloading Cisco's OpenH264 video decoder from ciscobinary.openh264.org" >&2
-        if run curl -fsSL --max-time 120 ${ca:+--cacert "$ca"} -o "$tmp/$name" "$url" &&
+        if fetch "$tmp/$name" &&
             echo "$sum  $tmp/$name" | sha256sum -c - >/dev/null 2>&1 &&
             run bzip2 -dc "$tmp/$name" > "$tmp/lib"; then
             chmod 644 "$tmp/lib" && mv "$tmp/lib" "$oh/libopenh264.so.7"
@@ -40,5 +42,4 @@ if [ ! -f "$oh/libopenh264.so.7" ]; then
     }
 fi
 prog=lumacast
-case "$1" in enable-phones|disable-phones|--daemon) prog=lumacastd; [ "$1" = --daemon ] && shift;; esac
 exec "$here/lib/ld-linux-x86-64.so.2" --library-path "$oh:$here/lib" "$here/bin/$prog" "$@"

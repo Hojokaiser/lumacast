@@ -76,9 +76,8 @@ modules:
     build-commands:
       - cargo --offline fetch --manifest-path Cargo.toml --verbose
       # The TV-style app (shared UI with the Android TV APK), plus the headless receiver.
-      - cargo --offline build --release --locked -p lumacast -p lumacastd
+      - cargo --offline build --release --locked -p lumacast
       - install -Dm755 target/release/lumacast /app/bin/lumacast
-      - install -Dm755 target/release/lumacastd /app/bin/lumacastd
       - install -Dm644 packaging/flatpak/io.github.lumacast.Lumacast.desktop -t /app/share/applications/
       - install -Dm644 packaging/flatpak/io.github.lumacast.Lumacast.metainfo.xml -t /app/share/metainfo/
       - install -Dm644 packaging/flatpak/io.github.lumacast.Lumacast.svg -t /app/share/icons/hicolor/scalable/apps/

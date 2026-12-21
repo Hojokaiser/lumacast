@@ -85,7 +85,7 @@ flatpak run io.github.lumacast.Lumacast
   for a receiver waiting for a phone). Turn on **Settings → Receiver → Phones & Win + K**: Lumacast
   asks for the admin password once (polkit, via `flatpak-spawn --host pkexec`) and installs a D-Bus
   policy for your user at `/etc/dbus-1/system.d/io.github.lumacast.Lumacast.conf`. Terminal
-  alternative: `flatpak run --command=lumacastd io.github.lumacast.Lumacast enable-phones`
+  alternative: `flatpak run io.github.lumacast.Lumacast enable-phones`
   (`disable-phones` removes it). Details: [packaging/dbus/README.md](../packaging/dbus/README.md).
 - **Offline build:** the Flatpak builds without network access. After changing dependencies, `build.sh` regenerates `cargo-sources.json` from `Cargo.lock`.
 

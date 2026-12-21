@@ -11,6 +11,8 @@ mod self_adb;
 pub mod state;
 mod trim;
 #[cfg(target_os = "linux")]
+pub mod commands;
+#[cfg(target_os = "linux")]
 mod video_gst;
 #[cfg(windows)]
 mod windows_media;
@@ -23,6 +25,13 @@ pub use app::run;
 #[cfg(not(target_os = "android"))]
 pub fn run_desktop() -> anyhow::Result<()> {
     init_logging();
+    #[cfg(target_os = "linux")]
+    {
+        let args: Vec<String> = std::env::args().skip(1).collect();
+        if let Some(result) = commands::run(&args) {
+            return result;
+        }
+    }
     let config_path = lumacast_receiver::config::default_path();
     #[cfg(target_os = "linux")]
     let (platform, media) = {

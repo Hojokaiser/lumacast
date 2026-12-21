@@ -14,8 +14,8 @@ configuring the **host's** wpa_supplicant over the system D-Bus, so the host nee
    policy for your user at `/etc/dbus-1/system.d/io.github.lumacast.Lumacast.conf`. Without a
    password prompt (headless, SSH):
    ```sh
-   lumacastd enable-phones     # Flatpak: flatpak run --command=lumacastd io.github.lumacast.Lumacast enable-phones
-   lumacastd disable-phones    # removes it again
+   lumacast enable-phones      # Flatpak: flatpak run io.github.lumacast.Lumacast enable-phones; AppImage: ./lumacast-<version>-linux.AppImage enable-phones
+   lumacast disable-phones     # removes it again
    ```
    Debian-style `netdev` group setups work too: see `lumacast-wpa_supplicant.conf`.
 3. **Firewall.** Allow inbound TCP 7250 (MICE), UDP 1028 (video stream) and UDP 5353 (mDNS).

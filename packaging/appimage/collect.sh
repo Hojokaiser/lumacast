@@ -8,9 +8,10 @@ app="$1"; out="$2"; slim="${3:-}"
 gst=/usr/lib/x86_64-linux-gnu/gstreamer-1.0
 extra=/usr/lib/x86_64-linux-gnu/codecs-extra/lib
 rm -rf "$out"; mkdir -p "$out/bin" "$out/lib/gstreamer-1.0" "$out/libexec"
-cp "$app/bin/lumacast" "$app/bin/lumacastd" "$out/bin/"
-# curl and bzip2 fetch Cisco's OpenH264 on the first start (AppRun); hosts may lack them.
-cp /usr/bin/curl /usr/bin/bzip2 "$out/bin/"
+cp "$app/bin/lumacast" "$out/bin/"
+# bzip2 unpacks Cisco's OpenH264 on the first start (AppRun). The download itself uses the
+# host's curl or wget: bundling curl would add about 12 MB of libraries.
+cp /usr/bin/bzip2 "$out/bin/"
 # Only the plugins the playback pipeline uses (see crates/receiver/src/media.rs).
 for p in coreelements udp rtpmanager rtp mpegtsdemux videoparsersbad audioparsers playback \
          typefindfunctions audioconvert audioresample videoconvertscale autodetect app \

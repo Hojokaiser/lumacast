@@ -50,9 +50,11 @@ pub fn set_phone_casting(enable: bool) -> Result<()> {
 pub fn manual_command(enable: bool) -> String {
     let verb = if enable { "enable-phones" } else { "disable-phones" };
     if in_flatpak() {
-        format!("flatpak run --command=lumacastd io.github.lumacast.Lumacast {verb}")
+        format!("flatpak run io.github.lumacast.Lumacast {verb}")
+    } else if let Some(appimage) = std::env::var_os("APPIMAGE") {
+        format!("\"{}\" {verb}", appimage.to_string_lossy())
     } else {
-        format!("lumacastd {verb}")
+        format!("lumacast {verb}")
     }
 }
 
