@@ -1,10 +1,10 @@
 # Android TV APK
 
 > [!WARNING]
-> **On hold.** The Android receiver can't receive from phones or Win + K. Announcing a Miracast
+> **Abandoned, not built or released.** The Android receiver can't receive from phones or Win + K. Announcing a Miracast
 > receiver over Wi-Fi Direct needs `CONFIGURE_WIFI_DISPLAY`, which only device-maker-signed apps
 > or rooted devices get. The tested Mi Box S (Android 12) also has no Wi-Fi Direct in its firmware.
-> Casting from a Linux PC over the network works. Ideas and pull requests are welcome.
+> Casting from a Linux PC over the network works. Forks are welcome.
 
 Same UI, icon and app ID (`io.github.lumacast.Lumacast`) as the Flatpak. The TV can be on
 **Wi-Fi or Ethernet**. Casting always runs over your network, so the Windows PC stays on its Wi-Fi.

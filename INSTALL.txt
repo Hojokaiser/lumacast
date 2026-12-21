@@ -66,25 +66,15 @@ Windows 10 (version 2004 or newer) or Windows 11, 64-bit. There is no installer.
 Windows "N" and "KN" editions can't play the picture, because they lack Windows' video parts.
 
 
-ANDROID TV OR TV BOX     lumacast-2026.12.16.10.01-android.apk  (on hold, not rebuilt)
----------------------------------------------------
-1. Copy the file to a USB stick and plug it into the TV or box.
-2. Open the file with a file manager app. If Android asks, allow that app to install unknown apps.
-3. Open LunaCast.
-4. Cast to it from a Linux PC on the same network. It needs no setup on the TV
-   (tested on Android 12). On the PC that sends, use its casting app, GNOME Network
-   Displays. That app belongs to the sending PC, not to LunaCast. Many Linux PCs
-   don't have it yet; it's in their app store.
-
-ON HOLD: phones and Win + K can't cast to an Android TV or box. Android only allows
-this for apps signed by the TV's maker, or on a rooted device. Casting from a Linux PC
-(step 4) works. The "Phones & Win + K" setting in LunaCast can't change this.
+ANDROID TV OR TV BOX
+--------------------
+Not supported. Android only lets apps signed by the TV's maker, or a rooted device,
+receive Miracast, so there is no Android app.
 
 
 UPDATING
 --------
 Install the newer file over the old one. On Windows, replace the .exe.
-If Android says the app was not installed, uninstall the old LunaCast first.
 
 
 IF CASTING DOES NOT WORK

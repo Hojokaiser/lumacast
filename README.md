@@ -12,22 +12,19 @@ Versions are named after their build time: `2026.12.16.06.22` was built on 16 De
 |---|---|
 | **Linux** | **Supported.** Tested with a Samsung Galaxy A24 (Smart View) and with GNOME Network Displays. Phones and Win + K need NetworkManager, wpa_supplicant and a Wi-Fi adapter with Wi-Fi Direct. |
 | **Windows 10 2004+ and 11** | **Supported.** Works on a real PC. |
-| Android TV and Android | **On hold.** See the warning below. |
+| Android TV and Android | **Not supported.** See the note below. |
 
 Protected video (HDCP, used by many streaming services) is not supported and shows black.
 
-> [!WARNING]
-> **The Android receiver can't receive from phones or Win + K.**
-> Android only lets the system announce a Miracast receiver over Wi-Fi Direct. That needs the
-> `CONFIGURE_WIFI_DISPLAY` permission, which only apps signed by the device maker, or a rooted
-> device, can get. LunaCast's helper, which runs with Android's debugging rights, doesn't have it on
-> Android 12 and older. On the tested Mi Box S (Android 12), the firmware also has no Wi-Fi Direct at all.
+> [!NOTE]
+> **Android is abandoned.** Android only lets the system announce a Miracast receiver over
+> Wi-Fi Direct. That needs the `CONFIGURE_WIFI_DISPLAY` permission, which only apps signed by
+> the device maker, or a rooted device, can get. So phones and Win + K can't cast to an Android
+> TV or box, and no Android app is released.
 >
-> What does work on Android: casting from a Linux PC on the same network (GNOME Network Displays),
-> tested on a Mi Box S at 1080p.
->
-> The code is still here. If you find a way, for example on a rooted device, with a device
-> maker's signature, or on a TV whose Android 13+ allows it, please open an issue or a pull request.
+> The unfinished Android code stays in `apps/lumacast/android` and `packaging/android`. It did
+> receive from a Linux PC over the network (tested on a Mi Box S at 1080p). If you want to
+> continue it, for example on a rooted device, you're welcome to fork it.
 
 ## Features
 
