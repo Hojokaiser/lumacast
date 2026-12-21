@@ -1,17 +1,17 @@
 # LunaCast
 
-Turn a Linux PC into a wireless display. LunaCast is an open
+Turn a Linux or Windows PC into a wireless display. LunaCast is an open
 Miracast receiver: cast to it from a phone or PC with the casting already built in,
 with no extra app on the sending side. The receiver stays on your network while you cast.
 
-## Status: early preview
+## Status: preview
 
 Versions are named after their build time: `2026.12.16.06.22` was built on 16 December 2026 at 06:22.
 
 | Receiver on | State |
 |---|---|
 | **Linux** | **Supported.** Tested with a Samsung Galaxy A24 (Smart View) and with GNOME Network Displays. Phones and Win + K need NetworkManager, wpa_supplicant and a Wi-Fi adapter with Wi-Fi Direct. |
-| Windows 10 2004+ and 11 | Builds, but not yet tested on a real PC. |
+| **Windows 10 2004+ and 11** | **Supported.** Works on a real PC. |
 | Android TV and Android | **On hold.** See the warning below. |
 
 Protected video (HDCP, used by many streaming services) is not supported and shows black.
@@ -31,7 +31,9 @@ Protected video (HDCP, used by many streaming services) is not supported and sho
 
 ## Features
 
-- Cast from phones, Windows (Win + K) and GNOME Network Displays to a Linux PC
+- Cast from phones, Windows (Win + K) and GNOME Network Displays to a Linux or Windows PC
+- Leaves out the black bars a phone adds around its picture, or fills the whole screen
+  (Settings → Video → Picture)
 - Up to 1080p60 H.264 video with AAC or LPCM sound
 - Choose the name that other devices see
 - Shows your Wi-Fi and LAN hardware, and only offers the Wi-Fi settings it supports

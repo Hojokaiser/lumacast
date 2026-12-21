@@ -229,6 +229,12 @@ export component ConnectingScreen inherits Rectangle {
 
 export component CastingScreen inherits Rectangle {
     in property <image> frame;
+    // Part of the frame to show (black bars left out) and whether to fill the screen.
+    in property <int> clip-x;
+    in property <int> clip-y;
+    in property <int> clip-width;
+    in property <int> clip-height;
+    in property <bool> fill;
     in property <bool> overlay;
     in property <int> focused-button;
     in property <string> source;
@@ -242,9 +248,13 @@ export component CastingScreen inherits Rectangle {
 
     Image {
         source: root.frame;
+        source-clip-x: root.clip-x;
+        source-clip-y: root.clip-y;
+        source-clip-width: root.clip-width > 0 ? root.clip-width : root.frame.width;
+        source-clip-height: root.clip-height > 0 ? root.clip-height : root.frame.height;
         width: root.width;
         height: root.height;
-        image-fit: contain;
+        image-fit: root.fill ? ImageFit.cover : ImageFit.contain;
     }
     if root.frame.width == 0: Text {
         text: "Waiting for the picture…";

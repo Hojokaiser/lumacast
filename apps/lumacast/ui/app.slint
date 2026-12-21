@@ -39,6 +39,11 @@ export component AppWindow inherits Window {
     in property <string> pin;
 
     in property <image> frame;
+    in property <int> frame-clip-x;
+    in property <int> frame-clip-y;
+    in property <int> frame-clip-width;
+    in property <int> frame-clip-height;
+    in property <bool> frame-fill;
     in property <bool> overlay;
     in property <int> cast-focus;
     in property <string> cast-stats;
@@ -125,6 +130,11 @@ export component AppWindow inherits Window {
         }
         if root.screen == 2: CastingScreen {
             frame: root.frame;
+            clip-x: root.frame-clip-x;
+            clip-y: root.frame-clip-y;
+            clip-width: root.frame-clip-width;
+            clip-height: root.frame-clip-height;
+            fill: root.frame-fill;
             overlay: root.overlay;
             focused-button: root.cast-focus;
             source: root.source-name;

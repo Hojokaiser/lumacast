@@ -15,6 +15,7 @@ use lumacast_receiver::{config, discovery, Config, Engine, MediaBackend, Status}
 use slint::{ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, Timer, TimerMode, VecModel};
 use tracing::{info, warn};
 
+use crate::trim::Trimmer;
 use crate::state::{DeviceInfo, Effect, Key, Platform, Screen, UiState};
 use crate::{AppWindow, OptionItem, SettingRow, StepItem};
 
@@ -224,6 +225,7 @@ struct Controller {
     config_path: PathBuf,
     overlay_timer: Timer,
     toast_timer: Timer,
+    trimmer: RefCell<Trimmer>,
     rows: Rc<VecModel<SettingRow>>,
     chips: Rc<VecModel<SharedString>>,
     steps: Rc<VecModel<StepItem>>,
@@ -259,15 +261,35 @@ impl Controller {
         let fx = self.state.borrow_mut().apply_status(status);
         if self.state.borrow().screen != Screen::Casting {
             self.window.set_frame(Image::default());
+            self.trimmer.borrow_mut().reset();
         }
         self.run_effects(fx);
         self.render();
     }
 
     fn show_frame(&self, buffer: SharedPixelBuffer<Rgba8Pixel>) {
-        if self.state.borrow().screen == Screen::Casting {
-            self.window.set_frame(Image::from_rgba8(buffer));
+        use lumacast_receiver::config::Picture;
+        let (screen, picture) = {
+            let s = self.state.borrow();
+            (s.screen, s.cfg.video.picture)
+        };
+        if screen != Screen::Casting {
+            return;
         }
+        let (width, height) = (buffer.width(), buffer.height());
+        let shown = match picture {
+            Picture::Whole => crate::trim::Rect::whole(width, height),
+            Picture::Trim | Picture::Fill => {
+                self.trimmer.borrow_mut().update(buffer.as_bytes(), width, height, width as usize * 4)
+            }
+        };
+        let w = &self.window;
+        w.set_frame_clip_x(shown.x as i32);
+        w.set_frame_clip_y(shown.y as i32);
+        w.set_frame_clip_width(shown.width as i32);
+        w.set_frame_clip_height(shown.height as i32);
+        w.set_frame_fill(picture == Picture::Fill);
+        w.set_frame(Image::from_rgba8(buffer));
     }
 
     fn apply(self: &Rc<Self>, f: impl FnOnce(&mut UiState) -> Vec<Effect>) {
@@ -538,6 +560,7 @@ pub fn run(platform: Platform, config_path: PathBuf, media: Arc<dyn MediaBackend
         config_path,
         overlay_timer: Timer::default(),
         toast_timer: Timer::default(),
+        trimmer: RefCell::default(),
         rows,
         chips,
         steps,

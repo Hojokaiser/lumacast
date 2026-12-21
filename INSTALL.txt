@@ -15,15 +15,15 @@ LINUX PC: CHOOSE ONE OF TWO FILES
 Both contain everything LunaCast needs, video and sound decoding included.
 Nothing else has to be installed or downloaded.
 
-A. lumacast-2026.12.16.10.01-linux.AppImage  (simplest; nothing to install)
+A. lumacast-2026.12.21.07.44-linux.AppImage  (simplest; nothing to install)
    1. Copy the file to a folder you will keep, such as your home folder.
    2. Right-click it > Properties > switch on "Allow executing as program"
       (or "Executable as Program"). Then double-click it.
       In a terminal instead:
-          chmod +x lumacast-2026.12.16.10.01-linux.AppImage
-          ./lumacast-2026.12.16.10.01-linux.AppImage
+          chmod +x lumacast-2026.12.21.07.44-linux.AppImage
+          ./lumacast-2026.12.21.07.44-linux.AppImage
 
-B. The folder lumacast-2026.12.16.10.01-flatpak  (for Linux with Flatpak)
+B. The folder lumacast-2026.12.21.07.44-flatpak  (for Linux with Flatpak)
    1. Only if your Linux has no Flatpak yet (Ubuntu, for example): install Flatpak
       with the app store or "sudo apt install flatpak". Fedora, Mint and many others have it.
    2. Open a terminal in that folder and install the four files in this order.
@@ -31,7 +31,7 @@ B. The folder lumacast-2026.12.16.10.01-flatpak  (for Linux with Flatpak)
           flatpak install --user -y 1-freedesktop-platform.flatpak
           flatpak install --user -y 2-freedesktop-graphics.flatpak
           flatpak install --user -y 3-freedesktop-codecs.flatpak
-          flatpak install --user -y 4-lumacast-2026.12.16.10.01.flatpak
+          flatpak install --user -y 4-lumacast-2026.12.21.07.44.flatpak
    3. Start it:
           flatpak run io.github.lumacast.Lumacast
       It is also in the app menu after you sign out and in again.
@@ -52,7 +52,7 @@ Phones need a Wi-Fi adapter in the PC that supports Wi-Fi Direct. Keep Wi-Fi swi
 also when the PC uses a network cable.
 
 
-WINDOWS PC     lumacast-2026.12.16.10.01-windows.exe
+WINDOWS PC     lumacast-2026.12.21.07.44-windows.exe
 -----------------------------------------
 Windows 10 (version 2004 or newer) or Windows 11, 64-bit. There is no installer.
 
@@ -66,7 +66,7 @@ Windows 10 (version 2004 or newer) or Windows 11, 64-bit. There is no installer.
 Windows "N" and "KN" editions can't play the picture, because they lack Windows' video parts.
 
 
-ANDROID TV OR TV BOX     lumacast-2026.12.16.10.01-android.apk
+ANDROID TV OR TV BOX     lumacast-2026.12.21.07.44-android.apk
 ---------------------------------------------------
 1. Copy the file to a USB stick and plug it into the TV or box.
 2. Open the file with a file manager app. If Android asks, allow that app to install unknown apps.

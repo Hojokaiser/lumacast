@@ -57,10 +57,24 @@ pub enum Resolution {
     P1080,
 }
 
+/// How the picture fills the window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Picture {
+    /// Exactly as sent, black bars included.
+    Whole,
+    /// Leave out black bars the sender added, then show it as large as fits.
+    #[default]
+    Trim,
+    /// Leave out black bars and fill the screen, cutting off the edges that don't fit.
+    Fill,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Video {
     pub max_resolution: Resolution,
+    pub picture: Picture,
     pub max_fps: u8,
     /// RTP jitter buffer in milliseconds; lower = less lag, higher = smoother on bad Wi-Fi.
     pub latency_ms: u32,
@@ -75,6 +89,7 @@ impl Default for Video {
     fn default() -> Self {
         Self {
             max_resolution: Resolution::P1080,
+            picture: Picture::Trim,
             max_fps: 60,
             latency_ms: 80,
             sink: "autovideosink".into(),

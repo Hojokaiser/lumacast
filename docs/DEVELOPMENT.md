@@ -156,7 +156,7 @@ What works without root depends on the device: Android 11+ with the helper can b
 - Linux, phones (classic Miracast): a phone's Wi-Fi Direct request (wpa_supplicant signal) is answered by
   NetworkManager, which forms the group and sets up addresses; Lumacast then pulls RTSP from the phone
   (`p2p_phones.rs`). Needs NetworkManager, a Wi-Fi adapter with P2P and the one-time "Phones & Win + K"
-  setup (`linux_setup.rs`). The Wi-Fi interface is found automatically. Not yet tested on hardware.
+  setup (`linux_setup.rs`). The Wi-Fi interface is found automatically. Tested with a Samsung Galaxy A24.
 - UIBC negotiation and connection; Generic and HID packet encoders
 - Radio model: 2.4/5/6 GHz, Wi-Fi 4/5/6/7, 20–320 MHz, DFS and generation/width rules, single-channel concurrency
 
@@ -173,11 +173,11 @@ What works without root depends on the device: Android 11+ with the helper can b
   - In-window video on Linux, tested end to end with `fake_source`.
   - Android TV APK with MediaCodec video and AAudio sound.
 
-- Windows app: cross-builds and packs the MSIX; not yet run on Windows.
+- Windows app: cross-builds and packs the MSIX; runs on a real Windows PC.
+- Black-bar trimming (`apps/lumacast/src/trim.rs`): finds the picture inside the frame and shows only that,
+  on every platform that draws through the shared window (Linux, Windows).
 
 **Needs verification on real hardware:**
-- Windows: the MSIX and app in Windows Sandbox, then Media Foundation playback on a real PC
-- Windows: Media Foundation playback with a real source (GNOME Network Displays)
 - Windows 11 discovery end to end (listen vs group mode)
 - The APK on a real Android TV (built and signed, not yet run on a device)
 - Android video speed at 1080p60 (frames are converted to RGBA on the CPU)

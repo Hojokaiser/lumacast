@@ -3,7 +3,7 @@
 //! Slint only draws what this module describes, so the logic is shared by the
 //! Linux app and the Android TV app and can be tested without a display.
 
-use lumacast_receiver::config::{AdvertiseMode, Resolution};
+use lumacast_receiver::config::{AdvertiseMode, Picture, Resolution};
 use lumacast_receiver::{Config, Status};
 use wfd_core::AudioCodec;
 use wifi_config::{Band, Generation, RadioError, RadioSettings, Width};
@@ -113,6 +113,7 @@ pub enum RowId {
     Width,
     Mode,
     Resolution,
+    Picture,
     Fps,
     Latency,
     Audio,
@@ -297,6 +298,7 @@ const WIDTHS: [Width; 5] = [Width::Mhz20, Width::Mhz40, Width::Mhz80, Width::Mhz
 const MODES: [AdvertiseMode; 2] = [AdvertiseMode::Listen, AdvertiseMode::Group];
 const RESOLUTIONS: [Resolution; 2] = [Resolution::P720, Resolution::P1080];
 const FPS: [u8; 2] = [30, 60];
+const PICTURES: [Picture; 3] = [Picture::Whole, Picture::Trim, Picture::Fill];
 
 fn band_label(b: Band) -> &'static str {
     match b {
@@ -810,6 +812,13 @@ impl UiState {
                 }
                 None => false,
             },
+            RowId::Picture => match cycle(&PICTURES, self.cfg.video.picture, dir, |_| true) {
+                Some(p) => {
+                    self.cfg.video.picture = p;
+                    true
+                }
+                None => false,
+            },
             RowId::Fps => match cycle(&FPS, self.cfg.video.max_fps, dir, |_| true) {
                 Some(f) => {
                     self.cfg.video.max_fps = f;
@@ -841,6 +850,7 @@ impl UiState {
             RowId::Width => self.cfg.wifi.radio.width = WIDTHS[option.min(4)],
             RowId::Mode => self.cfg.wifi.advertise_mode = MODES[option.min(1)],
             RowId::Resolution => self.cfg.video.max_resolution = RESOLUTIONS[option.min(1)],
+            RowId::Picture => self.cfg.video.picture = PICTURES[option.min(2)],
             RowId::Fps => self.cfg.video.max_fps = FPS[option.min(1)],
             _ => {}
         }
@@ -1036,6 +1046,17 @@ impl UiState {
                         opt("720p", cfg.video.max_resolution == Resolution::P720, None),
                         opt("1080p", cfg.video.max_resolution == Resolution::P1080, None),
                     ]),
+                    Row::new(RowId::Picture, RowKind::Choice, "Picture")
+                        .hint(match cfg.video.picture {
+                            Picture::Whole => "Exactly as sent, black bars included",
+                            Picture::Trim => "Leaves out black bars, shows all of the picture",
+                            Picture::Fill => "Leaves out black bars, fills the screen, cuts the edges",
+                        })
+                        .options(vec![
+                            opt("As sent", cfg.video.picture == Picture::Whole, None),
+                            opt("No bars", cfg.video.picture == Picture::Trim, None),
+                            opt("Fill", cfg.video.picture == Picture::Fill, None),
+                        ]),
                     Row::new(RowId::Fps, RowKind::Choice, "Frame rate")
                         .options(FPS.iter().map(|f| opt(&format!("{f} fps"), *f == cfg.video.max_fps, None)).collect()),
                     Row::new(RowId::Latency, RowKind::Stepper, "Delay")

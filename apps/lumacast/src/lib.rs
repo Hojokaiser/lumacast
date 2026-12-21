@@ -9,6 +9,7 @@ mod app;
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 mod self_adb;
 pub mod state;
+mod trim;
 #[cfg(target_os = "linux")]
 mod video_gst;
 #[cfg(windows)]

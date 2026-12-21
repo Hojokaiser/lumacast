@@ -6,6 +6,7 @@ name = "Living Room TV"
 
 [video]
 max_resolution = "1080p"     # "720p" | "1080p"
+picture = "trim"            # "whole" (as sent) | "trim" (no black bars) | "fill" (no bars, fill the screen)
 max_fps = 60
 latency_ms = 80              # lower = less lag, higher = smoother on weak Wi-Fi
 sink = "autovideosink"       # e.g. "kmssink" for a headless TV box, "waylandsink"
