@@ -11,6 +11,34 @@ export SLINT_BACKEND="${SLINT_BACKEND:-winit-software}"
 export XKB_CONFIG_ROOT="$here/share/xkb" XLOCALEDIR="$here/share/x11-locale"
 export FONTCONFIG_FILE="$here/etc/fonts/fonts.conf"
 export GIO_USE_VFS=local GIO_MODULE_DIR="$here/lib/gio-none"
+# H.264: Cisco's OpenH264, downloaded from Cisco on the first start (Cisco pays the patent
+# fees only for copies users fetch from Cisco themselves; see packaging/openh264).
+oh="${XDG_DATA_HOME:-$HOME/.local/share}/lumacast/openh264"
+if [ ! -f "$oh/libopenh264.so.7" ]; then
+    name=libopenh264-2.5.1-linux64.7.so.bz2
+    sum=82e436db8606433e3f823c7fff3269c43b3ba3f12510a851ef7b156b80ad1b11
+    run() { "$here/lib/ld-linux-x86-64.so.2" --library-path "$here/lib" "$here/bin/$@"; }
+    ca=""
+    for f in /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt /etc/ssl/ca-bundle.pem /etc/ssl/cert.pem; do
+        [ -f "$f" ] && { ca="$f"; break; }
+    done
+    url="https://ciscobinary.openh264.org/$name"
+    [ -n "$ca" ] || url="http://ciscobinary.openh264.org/$name"
+    mkdir -p "$oh" && tmp=$(mktemp -d "$oh/.download.XXXXXX") && {
+        echo "LunaCast: downloading Cisco's OpenH264 video decoder from ciscobinary.openh264.org" >&2
+        if run curl -fsSL --max-time 120 ${ca:+--cacert "$ca"} -o "$tmp/$name" "$url" &&
+            echo "$sum  $tmp/$name" | sha256sum -c - >/dev/null 2>&1 &&
+            run bzip2 -dc "$tmp/$name" > "$tmp/lib"; then
+            chmod 644 "$tmp/lib" && mv "$tmp/lib" "$oh/libopenh264.so.7"
+            # GStreamer remembers plugins that failed to load: look again.
+            rm -f "$GST_REGISTRY_1_0"
+            echo "Video is licensed by Cisco: OpenH264 Video Codec provided by Cisco Systems, Inc." > "$oh/NOTICE"
+        else
+            echo "LunaCast: could not download OpenH264; video needs it. Start LunaCast again when online." >&2
+        fi
+        rm -rf "$tmp"
+    }
+fi
 prog=lumacast
 case "$1" in enable-phones|disable-phones|--daemon) prog=lumacastd; [ "$1" = --daemon ] && shift;; esac
-exec "$here/lib/ld-linux-x86-64.so.2" --library-path "$here/lib" "$here/bin/$prog" "$@"
+exec "$here/lib/ld-linux-x86-64.so.2" --library-path "$oh:$here/lib" "$here/bin/$prog" "$@"

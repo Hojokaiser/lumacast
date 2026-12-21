@@ -1085,7 +1085,8 @@ impl UiState {
                     self.device_word()
                 )),
             ],
-            _ => vec![
+            _ => {
+                let mut rows = vec![
                 Row::new(RowId::Static, RowKind::KeyValue, "Address")
                     .value(self.device.address.clone().unwrap_or_else(|| "not connected".into())),
                 Row::new(RowId::Static, RowKind::KeyValue, "Host name").value(&self.device.host),
@@ -1093,10 +1094,17 @@ impl UiState {
                 Row::new(RowId::Static, RowKind::KeyValue, "Video").value("H.264 up to 1080p60 · AAC / LPCM"),
                 Row::new(RowId::Static, RowKind::KeyValue, "App").value(match self.platform {
                     Platform::AndroidTv => "Android TV app",
+                    Platform::Linux if std::env::var_os("APPIMAGE").is_some() => "Linux (AppImage)",
                     Platform::Linux => "Linux (Flatpak)",
                     Platform::Windows => "Windows app",
                 }),
-            ],
+                ];
+                if self.platform == Platform::Linux {
+                    // Required credit for Cisco's binary (packaging/openh264).
+                    rows.push(Row::new(RowId::Static, RowKind::Note, "").value("OpenH264 Video Codec provided by Cisco Systems, Inc."));
+                }
+                rows
+            }
         }
     }
 

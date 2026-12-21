@@ -3,7 +3,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Once};
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{anyhow, bail, Context, Result};
 use gstreamer as gst;
 use gstreamer::prelude::*;
 use gstreamer_app as gst_app;
@@ -44,13 +44,46 @@ impl Drop for Playing {
 fn init_gstreamer() -> Result<()> {
     static INIT: Once = Once::new();
     let mut result = Ok(());
-    INIT.call_once(|| result = gst::init().map_err(|e| anyhow!("GStreamer: {e}")));
+    INIT.call_once(|| {
+        // GStreamer remembers plugins that failed to load. In the Flatpak, openh264dec fails until
+        // Cisco's OpenH264 extension is installed, so keep a separate plugin list once it is.
+        if std::env::var_os("FLATPAK_ID").is_some()
+            && std::env::var_os("GST_REGISTRY_1_0").is_none()
+            && std::path::Path::new("/app/lib/openh264/extra/libopenh264.so.7").exists()
+        {
+            if let Some(cache) = std::env::var_os("XDG_CACHE_HOME") {
+                let path = std::path::Path::new(&cache).join("gstreamer-1.0/registry-openh264.bin");
+                std::env::set_var("GST_REGISTRY_1_0", path);
+            }
+        }
+        result = gst::init().map_err(|e| anyhow!("GStreamer: {e}"))
+    });
     result
+}
+
+/// H.264 comes from Cisco's OpenH264, which is installed separately (packaging/openh264).
+fn check_h264_decoder() -> Result<()> {
+    if ["openh264dec", "avdec_h264"].iter().any(|name| gst::ElementFactory::find(name).is_some()) {
+        return Ok(());
+    }
+    if std::env::var_os("FLATPAK_ID").is_some() {
+        bail!(
+            "The H.264 video decoder from Cisco (OpenH264) is missing. Install it with: \
+             flatpak install flathub org.freedesktop.Platform.openh264//2.5.1"
+        );
+    }
+    bail!(
+        "The H.264 video decoder from Cisco (OpenH264) is missing. LunaCast downloads it when it \
+         starts: connect to the internet and start LunaCast again."
+    )
 }
 
 impl MediaBackend for GstAppSink {
     fn start(&self, cfg: &Config, params: &MediaParams) -> Result<Box<dyn MediaSession>> {
         init_gstreamer()?;
+        if params.video.is_some() {
+            check_h264_decoder()?;
+        }
         let mut description = source_description(cfg, params);
         description.push_str(
             " dec. ! videoconvert ! video/x-raw,format=RGBA ! appsink name=video max-buffers=1 drop=true sync=false",

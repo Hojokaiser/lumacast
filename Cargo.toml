@@ -35,6 +35,8 @@ uuid = { version = "1", features = ["v5"] }
 gethostname = "0.5"
 
 [profile.release]
-lto = "thin"
+# Small files: the heavy work (video decoding) happens in GStreamer, not in Rust.
+opt-level = "s"
+lto = "fat"
 codegen-units = 1
 strip = true

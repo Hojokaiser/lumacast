@@ -45,10 +45,17 @@ Protected video (HDCP, used by many streaming services) is not supported and sho
 Download the files from this repository's **Releases** page. [INSTALL.txt](INSTALL.txt) has
 step-by-step instructions for each device.
 
-On Linux there are two choices. Both include video and sound decoding, and need no internet:
+On Linux there are two choices:
 
 - `lumacast-<version>-linux.AppImage`: make it executable and double-click it.
-- The folder `lumacast-<version>-flatpak`: install its four files in numbered order with `flatpak install --user -y <file>`.
+- The folder `lumacast-<version>-flatpak`: install its three files in numbered order with
+  `flatpak install --user -y <file>`, then `flatpak install --user -y flathub org.freedesktop.Platform.openh264//2.5.1`.
+
+**H.264 video on Linux comes from Cisco's OpenH264**, which is fetched from Cisco once (about 0.6 MB):
+by Flatpak while installing, or by the AppImage on its first start. Cisco pays the H.264 patent fees for
+that copy, so LunaCast stays free for everyone. LunaCast carries no H.264 or H.265 decoder of its own.
+On Windows, LunaCast uses the decoder that comes with Windows.
+[More about this](packaging/openh264/README.md).
 
 To let phones and Win + K find the PC, switch on **Settings → Receiver → Phones & Win + K**.
 LunaCast asks for the administrator password once and adds a D-Bus policy that lets your

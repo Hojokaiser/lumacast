@@ -23,10 +23,49 @@ finish-args:
   # for wpa_supplicant (see crates/receiver/src/linux_setup.rs). Only used when the user turns it on.
   - --talk-name=org.freedesktop.Flatpak
 
-# H.264/AAC decoding comes from the runtime's own codecs-extra extension
-# (org.freedesktop.Platform.codecs-extra//25.08-extra), which Flatpak installs with the runtime.
+# Video: H.264 is decoded by Cisco's OpenH264. Flatpak downloads it from Cisco while installing
+# (the org.freedesktop.Platform.openh264 extension), so Cisco's patent license covers it.
+# Audio: AAC and LPCM come from the runtime's own FFmpeg.
+add-extensions:
+  org.freedesktop.Platform.openh264:
+    directory: lib/openh264
+    version: '2.5.1'
+    add-ld-path: extra
+    autodelete: false
 
 modules:
+  # GStreamer's openh264dec element, decoder only (see packaging/openh264).
+  - name: gst-openh264
+    buildsystem: simple
+    build-commands:
+      - bash packaging/openh264/build.sh . /app/lib/gstreamer-1.0
+      - mkdir -p /app/lib/openh264
+    sources:
+      - type: dir
+        path: ../openh264
+        dest: packaging/openh264
+      - type: file
+        url: https://gitlab.freedesktop.org/gstreamer/gstreamer/-/raw/1.26.11/subprojects/gst-plugins-bad/ext/openh264/gstopenh264dec.cpp
+        sha256: 3b200d98b65cbc6da34ab47c020d0f8bc21fafa2a82eafd0d17e5897287aa0b9
+      - type: file
+        url: https://gitlab.freedesktop.org/gstreamer/gstreamer/-/raw/1.26.11/subprojects/gst-plugins-bad/ext/openh264/gstopenh264dec.h
+        sha256: 05ae05fc21ccf7b9f5b412d6f2097ae69e17b31be7ff60dc785f9656f3c76fc5
+      - type: file
+        url: https://gitlab.freedesktop.org/gstreamer/gstreamer/-/raw/1.26.11/subprojects/gst-plugins-bad/ext/openh264/gstopenh264elements.h
+        sha256: 56db6afb69ce0501ea56c77ca24587d9523775b72fbf8b642dfd9d4ce614623f
+      - type: file
+        url: https://raw.githubusercontent.com/cisco/openh264/v2.5.0/codec/api/wels/codec_api.h
+        sha256: 21f29b20c24f7c7946f2e243d0bc2532fb3542f6c28af338209477e70d9036c9
+      - type: file
+        url: https://raw.githubusercontent.com/cisco/openh264/v2.5.0/codec/api/wels/codec_app_def.h
+        sha256: ffd9561a96b4290daddce67b23f1d4839568bfe73531f0309215ab64bb7f5580
+      - type: file
+        url: https://raw.githubusercontent.com/cisco/openh264/v2.5.0/codec/api/wels/codec_def.h
+        sha256: f974d269b5935e8dc7265b8bfc02f60e5185b4d6165d30541d2758a4506f1979
+      - type: file
+        url: https://raw.githubusercontent.com/cisco/openh264/v2.5.0/codec/api/wels/codec_ver.h
+        sha256: 818e022a59b896837d28d485c1d29b2c586e31d72ad3bcf50994ee3a5a6fab54
+
   - name: lumacast
     buildsystem: simple
     build-options:
