@@ -12,19 +12,19 @@ Versions are named after their build time: `2026.12.16.06.22` was built on 16 De
 |---|---|
 | **Linux** | **Supported.** Tested with a Samsung Galaxy A24 (Smart View) and with GNOME Network Displays. Phones and Win + K need NetworkManager, wpa_supplicant and a Wi-Fi adapter with Wi-Fi Direct. |
 | **Windows 10 2004+ and 11** | **Supported.** Works on a real PC. |
-| Android TV and Android | **Not supported.** See the note below. |
+| Android TV and Android | **Doesn't work.** See the note below. |
 
 Protected video (HDCP, used by many streaming services) is not supported and shows black.
 
-> [!NOTE]
-> **Android is abandoned.** Android only lets the system announce a Miracast receiver over
-> Wi-Fi Direct. That needs the `CONFIGURE_WIFI_DISPLAY` permission, which only apps signed by
-> the device maker, or a rooted device, can get. So phones and Win + K can't cast to an Android
-> TV or box, and no Android app is released.
+> [!WARNING]
+> **The Android app doesn't work as a receiver, and there's nothing to buy to fix it.**
+> LunaCast is free. Android only lets an app receive Miracast from phones or Win + K if the
+> app is certified (signed) by the TV's maker, or the device is rooted. LunaCast can't get that
+> certification, so the Android app (`lumacast-2026.12.16.10.01-android-does-not-work.apk`) is only included for people
+> who want to experiment. Android development has stopped.
 >
-> The unfinished Android code stays in `apps/lumacast/android` and `packaging/android`. It did
-> receive from a Linux PC over the network (tested on a Mi Box S at 1080p). If you want to
-> continue it, for example on a rooted device, you're welcome to fork it.
+> The only thing it did: receive from a Linux PC over the network (tested on a Mi Box S at 1080p).
+> The code stays in `apps/lumacast/android` and `packaging/android`, and forks are welcome.
 
 ## Features
 

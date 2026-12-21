@@ -1,7 +1,7 @@
 # Android TV APK
 
 > [!WARNING]
-> **Abandoned, not built or released.** The Android receiver can't receive from phones or Win + K. Announcing a Miracast
+> **Doesn't work, development stopped.** No payment or store account fixes this. The Android receiver can't receive from phones or Win + K. Announcing a Miracast
 > receiver over Wi-Fi Direct needs `CONFIGURE_WIFI_DISPLAY`, which only device-maker-signed apps
 > or rooted devices get. The tested Mi Box S (Android 12) also has no Wi-Fi Direct in its firmware.
 > Casting from a Linux PC over the network works. Forks are welcome.

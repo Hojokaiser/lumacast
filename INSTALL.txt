@@ -66,10 +66,12 @@ Windows 10 (version 2004 or newer) or Windows 11, 64-bit. There is no installer.
 Windows "N" and "KN" editions can't play the picture, because they lack Windows' video parts.
 
 
-ANDROID TV OR TV BOX
---------------------
-Not supported. Android only lets apps signed by the TV's maker, or a rooted device,
-receive Miracast, so there is no Android app.
+ANDROID TV OR TV BOX     lumacast-2026.12.16.10.01-android-does-not-work.apk
+------------------------------------------------------------------------
+DOES NOT WORK. Phones and Win + K can't cast to an Android TV or box: Android only allows
+this for apps certified by the TV's maker, or on a rooted device. LunaCast is free, and
+there is nothing you can buy or pay for that changes this. The file is only included for
+people who want to experiment. It can receive from a Linux PC over the network.
 
 
 UPDATING
