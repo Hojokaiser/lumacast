@@ -66,7 +66,7 @@ Windows 10 (version 2004 or newer) or Windows 11, 64-bit. There is no installer.
 Windows "N" and "KN" editions can't play the picture, because they lack Windows' video parts.
 
 
-ANDROID TV OR TV BOX     lumacast-2026.12.21.07.44-android.apk
+ANDROID TV OR TV BOX     lumacast-2026.12.16.10.01-android.apk  (on hold, not rebuilt)
 ---------------------------------------------------
 1. Copy the file to a USB stick and plug it into the TV or box.
 2. Open the file with a file manager app. If Android asks, allow that app to install unknown apps.
