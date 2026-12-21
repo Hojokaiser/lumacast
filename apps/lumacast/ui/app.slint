@@ -17,8 +17,9 @@ export component AppWindow inherits Window {
     icon: @image-url("icons/lumacast.svg");
     preferred-width: 1280px;
     preferred-height: 720px;
-    min-width: 640px;
-    min-height: 360px;
+    // While casting the window may take the picture's shape, so it can get narrow.
+    min-width: root.screen == 2 ? 160px : 640px;
+    min-height: root.screen == 2 ? 160px : 360px;
     background: Theme.bg;
     default-font-family: "Inter";
     default-font-size: min(self.width / 100, self.height / 56.25);

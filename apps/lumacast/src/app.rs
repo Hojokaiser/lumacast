@@ -3,7 +3,7 @@
 //! The Slint event loop owns the UI thread. The engine runs on a small tokio
 //! runtime and reports back through `slint::invoke_from_event_loop`.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::{Rc, Weak};
 use std::sync::{Arc, Mutex};
@@ -226,6 +226,8 @@ struct Controller {
     overlay_timer: Timer,
     toast_timer: Timer,
     trimmer: RefCell<Trimmer>,
+    /// Window size before it took the picture's shape, and the shape it has now.
+    fitted: Cell<Option<(slint::LogicalSize, f32)>>,
     rows: Rc<VecModel<SettingRow>>,
     chips: Rc<VecModel<SharedString>>,
     steps: Rc<VecModel<StepItem>>,
@@ -262,6 +264,7 @@ impl Controller {
         if self.state.borrow().screen != Screen::Casting {
             self.window.set_frame(Image::default());
             self.trimmer.borrow_mut().reset();
+            self.unfit_window();
         }
         self.run_effects(fx);
         self.render();
@@ -290,6 +293,51 @@ impl Controller {
         w.set_frame_clip_height(shown.height as i32);
         w.set_frame_fill(picture == Picture::Fill);
         w.set_frame(Image::from_rgba8(buffer));
+        if picture != Picture::Fill {
+            self.fit_window(shown.width as f32 / shown.height.max(1) as f32);
+        }
+    }
+
+    /// Gives the window the picture's shape at its current height, so no black is left over.
+    fn fit_window(&self, aspect: f32) {
+        let on = self.platform != Platform::AndroidTv && self.state.borrow().cfg.ui.fit_window;
+        if !on {
+            self.unfit_window();
+            return;
+        }
+        let window = self.window.window();
+        if window.is_fullscreen() || window.is_maximized() {
+            return;
+        }
+        let scale = window.scale_factor();
+        let now = window.size().to_logical(scale);
+        let original = match self.fitted.get() {
+            Some((original, shape)) if (shape - aspect).abs() < 0.02 => {
+                // Already this shape; follow the user if they changed the height.
+                let want = now.height * aspect;
+                if (now.width - want).abs() <= 2.0 {
+                    return;
+                }
+                original
+            }
+            Some((original, _)) => original,
+            None => now,
+        };
+        let height = now.height.max(160.0);
+        let size = slint::LogicalSize::new((height * aspect).round().max(160.0), height);
+        tracing::debug!(width = size.width, height = size.height, "window takes the picture's shape");
+        window.set_size(size);
+        self.fitted.set(Some((original, aspect)));
+    }
+
+    /// Puts the window back to its size from before the cast.
+    fn unfit_window(&self) {
+        if let Some((original, _)) = self.fitted.take() {
+            let window = self.window.window();
+            if !window.is_fullscreen() {
+                window.set_size(original);
+            }
+        }
     }
 
     fn apply(self: &Rc<Self>, f: impl FnOnce(&mut UiState) -> Vec<Effect>) {
@@ -561,6 +609,7 @@ pub fn run(platform: Platform, config_path: PathBuf, media: Arc<dyn MediaBackend
         overlay_timer: Timer::default(),
         toast_timer: Timer::default(),
         trimmer: RefCell::default(),
+        fitted: Cell::new(None),
         rows,
         chips,
         steps,

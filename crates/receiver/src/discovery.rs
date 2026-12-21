@@ -301,6 +301,6 @@ mod tests {
         let hex = disc::hex(&plan.vendor_extension);
         assert!(hex.starts_with("0001372001000105"));
         assert!(hex.ends_with(&disc::hex(b"192.168.1.50")));
-        assert_eq!(plan.device_name, "LunaCast");
+        assert_eq!(plan.device_name, cfg.receiver.name);
     }
 }

@@ -463,6 +463,8 @@ component ControlRow inherits Rectangle {
                 text: root.item.hint;
                 color: Theme.muted;
                 font-size: 1.05rem;
+                // Long hints wrap instead of being cut off at the column's edge.
+                wrap: word-wrap;
             }
         }
         HorizontalLayout {

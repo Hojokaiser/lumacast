@@ -28,11 +28,14 @@ pub struct Ui {
     pub start_on_boot: bool,
     /// Linux: the one-time password prompt for phone casting was already shown on its own.
     pub phones_asked: bool,
+    /// Linux and Windows: while casting in a window, give the window the picture's shape
+    /// (tall for an upright phone), and the old size back afterwards.
+    pub fit_window: bool,
 }
 
 impl Default for Ui {
     fn default() -> Self {
-        Self { fullscreen: false, start_on_boot: true, phones_asked: false }
+        Self { fullscreen: false, start_on_boot: true, phones_asked: false, fit_window: true }
     }
 }
 
@@ -43,9 +46,25 @@ pub struct Receiver {
     pub name: String,
 }
 
+/// The name used before it included the computer's name.
+const OLD_DEFAULT_NAME: &str = "LunaCast";
+
+/// "<computer name> LunaCast", so phones can tell several receivers apart. Plain "LunaCast"
+/// where the system has no useful name (Android says "localhost").
+pub fn default_name() -> String {
+    let host = crate::discovery::host_name();
+    if host.is_empty() || host.eq_ignore_ascii_case("localhost") {
+        return OLD_DEFAULT_NAME.into();
+    }
+    // Keep "LunaCast" whole within the 32 characters a name may have.
+    let room = 32 - " LunaCast".len();
+    let host: String = host.chars().take(room).collect();
+    format!("{host} LunaCast")
+}
+
 impl Default for Receiver {
     fn default() -> Self {
-        Self { name: "LunaCast".into() }
+        Self { name: default_name() }
     }
 }
 
@@ -286,7 +305,11 @@ pub fn load(path: &Path) -> Result<Config> {
         return Ok(Config::default());
     }
     let text = std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
-    let cfg: Config = toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
+    let mut cfg: Config = toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
+    // Settings files from before the computer's name was added: give them the new default.
+    if cfg.receiver.name == OLD_DEFAULT_NAME {
+        cfg.receiver.name = default_name();
+    }
     cfg.wifi.radio.validate().context("invalid [wifi.radio] settings")?;
     Ok(cfg)
 }
@@ -294,6 +317,13 @@ pub fn load(path: &Path) -> Result<Config> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn default_name_has_the_computer_name() {
+        let name = default_name();
+        assert!(name.ends_with("LunaCast"), "{name}");
+        assert!(name.chars().count() <= 32, "{name}");
+    }
 
     #[test]
     fn default_config_roundtrips_through_toml() {

@@ -114,6 +114,8 @@ pub enum RowId {
     Mode,
     Resolution,
     Picture,
+    /// Linux and Windows: the window takes the picture's shape while casting.
+    FitWindow,
     Fps,
     Latency,
     Audio,
@@ -913,6 +915,7 @@ impl UiState {
             RowId::Audio => self.cfg.audio.enabled = !self.cfg.audio.enabled,
             RowId::Uibc => self.cfg.input.uibc = !self.cfg.input.uibc,
             RowId::Fullscreen => self.cfg.ui.fullscreen = !self.cfg.ui.fullscreen,
+            RowId::FitWindow => self.cfg.ui.fit_window = !self.cfg.ui.fit_window,
             _ => {}
         }
     }
@@ -1048,15 +1051,18 @@ impl UiState {
                     ]),
                     Row::new(RowId::Picture, RowKind::Choice, "Picture")
                         .hint(match cfg.video.picture {
-                            Picture::Whole => "Exactly as sent, black bars included",
-                            Picture::Trim => "Leaves out black bars, shows all of the picture",
-                            Picture::Fill => "Leaves out black bars, fills the screen, cuts the edges",
+                            Picture::Whole => "Black bars included",
+                            Picture::Trim => "No black bars, whole picture",
+                            Picture::Fill => "No black bars, edges cut off",
                         })
                         .options(vec![
                             opt("As sent", cfg.video.picture == Picture::Whole, None),
                             opt("No bars", cfg.video.picture == Picture::Trim, None),
                             opt("Fill", cfg.video.picture == Picture::Fill, None),
                         ]),
+                    Row::new(RowId::FitWindow, RowKind::Toggle, "Window fits picture")
+                        .hint("Tall for an upright phone")
+                        .on(cfg.ui.fit_window),
                     Row::new(RowId::Fps, RowKind::Choice, "Frame rate")
                         .options(FPS.iter().map(|f| opt(&format!("{f} fps"), *f == cfg.video.max_fps, None)).collect()),
                     Row::new(RowId::Latency, RowKind::Stepper, "Delay")
@@ -1068,6 +1074,9 @@ impl UiState {
                         "Protected video (for example some streaming services) shows as black. That needs HDCP, which isn't supported.",
                     ),
                 ]
+                .into_iter()
+                .filter(|r| r.id != RowId::FitWindow || self.platform != Platform::AndroidTv)
+                .collect()
             }
             3 => vec![
                 Row::new(RowId::Uibc, RowKind::Toggle, "Allow control").hint("The PC asks first").on(cfg.input.uibc),
