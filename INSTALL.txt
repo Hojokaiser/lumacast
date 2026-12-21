@@ -72,6 +72,7 @@ DOES NOT WORK. Phones and Win + K can't cast to an Android TV or box: Android on
 this for apps certified by the TV's maker, or on a rooted device. LunaCast is free, and
 there is nothing you can buy or pay for that changes this. The file is only included for
 people who want to experiment. It can receive from a Linux PC over the network.
+It is not on Google Play for the same reason: it can't do its main job there.
 
 
 UPDATING
