@@ -36,12 +36,15 @@ gstreamer-video = "0.25"
 windows = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Media_Audio",
-    "Win32_Media_MediaFoundation",
     "Win32_Networking_WinSock",
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
+    "Win32_System_LibraryLoader",
     "Win32_System_Variant",
 ] }
+# Cisco's OpenH264 for Windows comes as a .bz2 file from Cisco (src/openh264_win.rs).
+bzip2-rs = "0.1"
+sha2 = "0.10"
 
 [target.'cfg(target_os = "android")'.dependencies]
 slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-android-activity-06"] }

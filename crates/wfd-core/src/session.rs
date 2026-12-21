@@ -292,7 +292,7 @@ impl WfdSink {
     fn capability(&self, name: &str) -> String {
         match name {
             "wfd_video_formats" => video::sink_video_formats(&self.cfg.video),
-            "wfd_audio_codecs" if self.cfg.audio => "AAC 00000001 00, LPCM 00000002 00".into(),
+            "wfd_audio_codecs" if self.cfg.audio => "LPCM 00000002 00".into(),
             "wfd_client_rtp_ports" => format!("RTP/AVP/UDP;unicast {} 0 mode=play", self.cfg.rtp_port),
             "wfd_uibc_capability" if self.cfg.uibc => {
                 "input_category_list=GENERIC, HIDC;generic_cap_list=Keyboard, Mouse;\

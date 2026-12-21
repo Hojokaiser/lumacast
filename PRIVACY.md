@@ -12,8 +12,8 @@ keyboard and mouse feature, your input goes to the device that is casting.
 **What other devices nearby can see.** So that they can find it, LunaCast announces the receiver's
 name and its network address on your local network and over Wi-Fi Direct.
 
-**Cisco's video decoder (Linux).** The Linux AppImage downloads Cisco's OpenH264 video decoder
-from ciscobinary.openh264.org on its first start (the Flatpak gets it while installing). Like any download,
+**Cisco's video decoder.** The Windows app and the Linux AppImage download Cisco's OpenH264 video decoder
+from ciscobinary.openh264.org on their first start (the Flatpak gets it while installing). Like any download,
 this shows Cisco your network address. Nothing else is sent, and LunaCast makes no other internet connections.
 
 **What stays on your device.** LunaCast saves its settings and a log file for troubleshooting. The log

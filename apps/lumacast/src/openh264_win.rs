@@ -1,0 +1,308 @@
+//! Windows: H.264 decoding with Cisco's OpenH264.
+//!
+//! Cisco pays the H.264 patent fees for its OpenH264 binary, but only for copies that users
+//! download from Cisco themselves. So LunaCast doesn't ship it: on the first start it fetches
+//! `openh264-2.5.1-win64.dll.bz2` from ciscobinary.openh264.org, checks its SHA-256, and keeps
+//! the DLL in `%LOCALAPPDATA%\Lumacast\openh264`. Plain HTTP is enough because of the checksum,
+//! and it also works on Windows 7, whose built-in TLS is too old for many servers.
+//!
+//! OpenH264 Video Codec provided by Cisco Systems, Inc.
+
+use std::ffi::{c_int, c_long, c_uchar, c_uint, c_void};
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use anyhow::{anyhow, bail, Context, Result};
+use sha2::{Digest, Sha256};
+use slint::{Rgba8Pixel, SharedPixelBuffer};
+use tracing::{info, warn};
+use windows::core::{s, HSTRING};
+use windows::Win32::Foundation::HMODULE;
+use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+
+const HOST: &str = "ciscobinary.openh264.org";
+const FILE: &str = "openh264-2.5.1-win64.dll.bz2";
+/// SHA-256 of Cisco's `openh264-2.5.1-win64.dll.bz2`. The DLL inside matches the MD5 that Cisco
+/// publishes in `openh264-2.5.1-win64.dll.signed.md5.txt` (12121eee8a509dc3b5871b2c042a0075).
+const SHA256: &str = "95b3ff9dc0b23a15b88dc7dec94439187c673718e8e6505cb3e1878ca87dac0f";
+const DLL: &str = "openh264-2.5.1-win64.dll";
+
+pub const CREDIT: &str = "OpenH264 Video Codec provided by Cisco Systems, Inc.";
+
+fn folder() -> PathBuf {
+    let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    base.join("Lumacast").join("openh264")
+}
+
+fn dll_path() -> PathBuf {
+    folder().join(DLL)
+}
+
+static DOWNLOAD: Mutex<()> = Mutex::new(());
+
+/// Downloads Cisco's decoder unless it is already there. Called on start, in the background.
+pub fn ensure_installed() -> Result<()> {
+    let _one_at_a_time = DOWNLOAD.lock().unwrap_or_else(|e| e.into_inner());
+    let path = dll_path();
+    if path.exists() {
+        return Ok(());
+    }
+    info!("downloading Cisco's OpenH264 video decoder from {HOST}");
+    let compressed = http_get(HOST, &format!("/{FILE}")).context("downloading OpenH264 from Cisco")?;
+    let sum = Sha256::digest(&compressed).iter().map(|b| format!("{b:02x}")).collect::<String>();
+    if sum != SHA256 {
+        bail!("the OpenH264 download from Cisco has an unexpected checksum");
+    }
+    let mut dll = Vec::new();
+    bzip2_rs::DecoderReader::new(compressed.as_slice()).read_to_end(&mut dll).context("unpacking OpenH264")?;
+    std::fs::create_dir_all(folder())?;
+    let tmp = path.with_extension("download");
+    std::fs::write(&tmp, &dll)?;
+    std::fs::rename(&tmp, &path)?;
+    let _ = std::fs::write(folder().join("NOTICE.txt"), format!("{CREDIT}\r\nhttps://www.openh264.org/BINARY_LICENSE.txt\r\n"));
+    info!(bytes = dll.len(), "OpenH264 installed");
+    Ok(())
+}
+
+/// A minimal HTTP/1.1 GET (Connection: close), enough for Cisco's static file server.
+fn http_get(host: &str, path: &str) -> Result<Vec<u8>> {
+    use std::net::ToSocketAddrs;
+    let addr = (host, 80).to_socket_addrs()?.next().ok_or_else(|| anyhow!("{host} not found"))?;
+    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(15))?;
+    stream.set_read_timeout(Some(Duration::from_secs(30)))?;
+    write!(stream, "GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: LunaCast\r\nConnection: close\r\n\r\n")?;
+    let mut response = Vec::new();
+    stream.take(16 * 1024 * 1024).read_to_end(&mut response)?;
+    let end = response.windows(4).position(|w| w == b"\r\n\r\n").ok_or_else(|| anyhow!("bad HTTP reply"))?;
+    let head = String::from_utf8_lossy(&response[..end]).to_string();
+    let status = head.split_whitespace().nth(1).unwrap_or("");
+    if status != "200" {
+        bail!("HTTP {status} from {host}");
+    }
+    let body = &response[end + 4..];
+    if head.to_ascii_lowercase().contains("transfer-encoding: chunked") {
+        return dechunk(body);
+    }
+    Ok(body.to_vec())
+}
+
+fn dechunk(mut data: &[u8]) -> Result<Vec<u8>> {
+    let mut out = Vec::new();
+    loop {
+        let line = data.windows(2).position(|w| w == b"\r\n").ok_or_else(|| anyhow!("bad chunk"))?;
+        let size = usize::from_str_radix(String::from_utf8_lossy(&data[..line]).split(';').next().unwrap_or("").trim(), 16)?;
+        data = &data[line + 2..];
+        if size == 0 {
+            return Ok(out);
+        }
+        out.extend_from_slice(data.get(..size).ok_or_else(|| anyhow!("short chunk"))?);
+        data = data.get(size + 2..).unwrap_or(&[]);
+    }
+}
+
+// ---------------------------------------------------------------- decoder (codec_api.h, C interface)
+
+#[repr(C)]
+struct VideoProperty {
+    size: c_uint,
+    bitstream_type: c_int, // VIDEO_BITSTREAM_AVC = 0
+}
+
+#[repr(C)]
+struct DecodingParam {
+    file_name_restructed: *mut i8,
+    cpu_load: c_uint,
+    target_dq_layer: c_uchar,
+    error_concealment: c_int, // ERROR_CON_IDC
+    parse_only: bool,
+    video_property: VideoProperty,
+}
+
+#[repr(C)]
+struct SysMemBuffer {
+    width: c_int,
+    height: c_int,
+    format: c_int,
+    stride: [c_int; 2],
+}
+
+#[repr(C)]
+struct BufferInfo {
+    buffer_status: c_int,
+    in_timestamp: u64,
+    out_timestamp: u64,
+    system_buffer: SysMemBuffer,
+    dst: [*mut c_uchar; 3],
+}
+
+type Decoder = *const *const Vtbl;
+
+#[repr(C)]
+struct Vtbl {
+    initialize: unsafe extern "C" fn(Decoder, *const DecodingParam) -> c_long,
+    uninitialize: unsafe extern "C" fn(Decoder) -> c_long,
+    decode_frame: *const c_void,
+    decode_frame_no_delay: unsafe extern "C" fn(Decoder, *const c_uchar, c_int, *mut *mut c_uchar, *mut BufferInfo) -> c_int,
+}
+
+type CreateFn = unsafe extern "C" fn(*mut Decoder) -> c_long;
+type DestroyFn = unsafe extern "C" fn(Decoder);
+
+pub struct VideoDecoder {
+    decoder: Decoder,
+    destroy: DestroyFn,
+    _dll: HMODULE,
+    display: (u32, u32),
+    fed: u64,
+    decoded: u64,
+}
+
+// The decoder is only used from the media thread that created it.
+unsafe impl Send for VideoDecoder {}
+
+impl VideoDecoder {
+    pub fn new(width: u32, height: u32) -> Result<Self> {
+        let path = dll_path();
+        if !path.exists() {
+            // Maybe the first start was offline: try once more now.
+            ensure_installed().context(
+                "Cisco's OpenH264 video decoder is missing; connect to the internet and start LunaCast again",
+            )?;
+        }
+        // SAFETY: loading Cisco's DLL (checked by SHA-256 when downloaded) and resolving its two
+        // exported C functions, whose signatures are fixed by codec_api.h.
+        unsafe {
+            let dll = LoadLibraryW(&HSTRING::from(path.as_os_str())).context("loading OpenH264")?;
+            let create: CreateFn = std::mem::transmute(
+                GetProcAddress(dll, s!("WelsCreateDecoder")).ok_or_else(|| anyhow!("OpenH264 has no WelsCreateDecoder"))?,
+            );
+            let destroy: DestroyFn = std::mem::transmute(
+                GetProcAddress(dll, s!("WelsDestroyDecoder")).ok_or_else(|| anyhow!("OpenH264 has no WelsDestroyDecoder"))?,
+            );
+            let mut decoder: Decoder = std::ptr::null();
+            if create(&mut decoder) != 0 || decoder.is_null() {
+                bail!("OpenH264 couldn't create a decoder");
+            }
+            let param = DecodingParam {
+                file_name_restructed: std::ptr::null_mut(),
+                cpu_load: 0,
+                target_dq_layer: u8::MAX,
+                error_concealment: 2, // ERROR_CON_SLICE_COPY: hide lost packets
+                parse_only: false,
+                video_property: VideoProperty { size: std::mem::size_of::<VideoProperty>() as c_uint, bitstream_type: 0 },
+            };
+            if ((**decoder).initialize)(decoder, &param) != 0 {
+                destroy(decoder);
+                bail!("OpenH264 couldn't start");
+            }
+            info!(width, height, "H.264 decoder ready (Cisco OpenH264)");
+            Ok(Self { decoder, destroy, _dll: dll, display: (width, height), fed: 0, decoded: 0 })
+        }
+    }
+
+    pub fn decode(&mut self, h264: &[u8]) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
+        self.fed += 1;
+        if self.fed == 1 {
+            info!(bytes = h264.len(), "first H.264 frame received");
+        }
+        let mut planes: [*mut c_uchar; 3] = [std::ptr::null_mut(); 3];
+        // SAFETY: zeroed BufferInfo is a valid "nothing yet" value for the C struct.
+        let mut info: BufferInfo = unsafe { std::mem::zeroed() };
+        // SAFETY: valid decoder; the input slice outlives the call; output planes are owned by
+        // the decoder and stay valid until the next decode call.
+        let state = unsafe {
+            ((**self.decoder).decode_frame_no_delay)(self.decoder, h264.as_ptr(), h264.len() as c_int, planes.as_mut_ptr(), &mut info)
+        };
+        if state != 0 && self.decoded == 0 && self.fed % 60 == 1 {
+            warn!(state, "OpenH264 is waiting for a complete picture");
+        }
+        if info.buffer_status != 1 || planes[0].is_null() {
+            return None;
+        }
+        self.decoded += 1;
+        let b = &info.system_buffer;
+        let (w, h) = (b.width.max(0) as usize, b.height.max(0) as usize);
+        let (ys, uvs) = (b.stride[0].max(0) as usize, b.stride[1].max(0) as usize);
+        // SAFETY: OpenH264 returns three I420 planes of these strides and sizes.
+        let (y, u, v) = unsafe {
+            (
+                std::slice::from_raw_parts(planes[0], ys * h),
+                std::slice::from_raw_parts(planes[1], uvs * h.div_ceil(2)),
+                std::slice::from_raw_parts(planes[2], uvs * h.div_ceil(2)),
+            )
+        };
+        let out = i420_to_rgba(y, u, v, ys, uvs, (w as u32, h as u32), self.display);
+        if self.decoded == 1 {
+            info!(fed = self.fed, size = ?(w, h), "first picture decoded");
+        }
+        out
+    }
+}
+
+impl Drop for VideoDecoder {
+    fn drop(&mut self) {
+        // SAFETY: valid decoder, released once.
+        unsafe {
+            ((**self.decoder).uninitialize)(self.decoder);
+            (self.destroy)(self.decoder);
+        }
+    }
+}
+
+/// BT.601 limited-range I420 to RGBA, cropped to `display`.
+pub fn i420_to_rgba(
+    y_plane: &[u8],
+    u_plane: &[u8],
+    v_plane: &[u8],
+    y_stride: usize,
+    uv_stride: usize,
+    frame: (u32, u32),
+    display: (u32, u32),
+) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
+    let width = display.0.min(frame.0) as usize;
+    let height = display.1.min(frame.1) as usize;
+    if width == 0 || height == 0 || y_stride < width || uv_stride < width.div_ceil(2) {
+        return None;
+    }
+    let mut out = SharedPixelBuffer::<Rgba8Pixel>::new(width as u32, height as u32);
+    let pixels = out.make_mut_slice();
+    for row in 0..height {
+        let ys = y_plane.get(row * y_stride..row * y_stride + width)?;
+        let us = u_plane.get((row / 2) * uv_stride..(row / 2) * uv_stride + width.div_ceil(2))?;
+        let vs = v_plane.get((row / 2) * uv_stride..(row / 2) * uv_stride + width.div_ceil(2))?;
+        for x in 0..width {
+            let c = ys[x] as i32 - 16;
+            let d = us[x / 2] as i32 - 128;
+            let e = vs[x / 2] as i32 - 128;
+            let r = (298 * c + 409 * e + 128) >> 8;
+            let g = (298 * c - 100 * d - 208 * e + 128) >> 8;
+            let b = (298 * c + 516 * d + 128) >> 8;
+            pixels[row * width + x] =
+                Rgba8Pixel { r: r.clamp(0, 255) as u8, g: g.clamp(0, 255) as u8, b: b.clamp(0, 255) as u8, a: 255 };
+        }
+    }
+    Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn i420_crops_to_display() {
+        // 4x2 display inside a 4x4 frame: Y=235 (white), neutral chroma.
+        let y = vec![235u8; 4 * 4];
+        let uv = vec![128u8; 2 * 2];
+        let rgba = i420_to_rgba(&y, &uv, &uv, 4, 2, (4, 4), (4, 2)).unwrap();
+        assert_eq!((rgba.width(), rgba.height()), (4, 2));
+        assert!(rgba.as_slice().iter().all(|p| p.r == 255 && p.g == 255 && p.b == 255));
+    }
+
+    #[test]
+    fn chunked_bodies_are_joined() {
+        assert_eq!(dechunk(b"3\r\nabc\r\n2\r\nde\r\n0\r\n\r\n").unwrap(), b"abcde");
+    }
+}

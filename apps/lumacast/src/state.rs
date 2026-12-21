@@ -1091,7 +1091,11 @@ impl UiState {
                     .value(self.device.address.clone().unwrap_or_else(|| "not connected".into())),
                 Row::new(RowId::Static, RowKind::KeyValue, "Host name").value(&self.device.host),
                 Row::new(RowId::Static, RowKind::KeyValue, "Cast mode").value("Over your network (MICE), Wi-Fi Direct fallback"),
-                Row::new(RowId::Static, RowKind::KeyValue, "Video").value("H.264 up to 1080p60 · AAC / LPCM"),
+                Row::new(RowId::Static, RowKind::KeyValue, "Video").value(match self.platform {
+                    Platform::AndroidTv => "H.264 up to 1080p60 (Android's decoder)",
+                    _ => "H.264 up to 1080p60, decoded by Cisco's OpenH264",
+                }),
+                Row::new(RowId::Static, RowKind::KeyValue, "Sound").value("LPCM 48 kHz stereo (uncompressed, royalty-free)"),
                 Row::new(RowId::Static, RowKind::KeyValue, "App").value(match self.platform {
                     Platform::AndroidTv => "Android TV app",
                     Platform::Linux if std::env::var_os("APPIMAGE").is_some() => "Linux (AppImage)",
@@ -1099,10 +1103,14 @@ impl UiState {
                     Platform::Windows => "Windows app",
                 }),
                 ];
-                if self.platform == Platform::Linux {
+                if self.platform != Platform::AndroidTv {
                     // Required credit for Cisco's binary (packaging/openh264).
                     rows.push(Row::new(RowId::Static, RowKind::Note, "").value("OpenH264 Video Codec provided by Cisco Systems, Inc."));
                 }
+                rows.push(Row::new(RowId::Static, RowKind::Note, "").value(match self.platform {
+                    Platform::Linux => "Also uses GStreamer and FFmpeg (LGPL), Slint and the Inter font (OFL). Free and open source.",
+                    _ => "Also uses Slint and the Inter font (OFL). Free and open source.",
+                }));
                 rows
             }
         }

@@ -15,6 +15,8 @@ pub mod commands;
 #[cfg(target_os = "linux")]
 mod video_gst;
 #[cfg(windows)]
+mod openh264_win;
+#[cfg(windows)]
 mod windows_media;
 
 slint::include_modules!();
@@ -41,6 +43,12 @@ pub fn run_desktop() -> anyhow::Result<()> {
     #[cfg(windows)]
     let (platform, media) = {
         app::follow_p2p_state();
+        // Cisco's H.264 decoder comes from Cisco on the first start (see openh264_win).
+        std::thread::spawn(|| {
+            if let Err(e) = openh264_win::ensure_installed() {
+                tracing::warn!(error = format!("{e:#}"), "OpenH264 is not installed yet");
+            }
+        });
         (state::Platform::Windows, app::frame_backend(windows_media::WindowsMedia::new))
     };
     #[cfg(not(any(target_os = "linux", windows)))]
