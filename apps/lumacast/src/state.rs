@@ -80,6 +80,8 @@ pub enum RowKind {
     Card,
     /// Network adapters, as options: name, details, and selected while connected.
     Devices,
+    /// A table of ticks and crosses (Wi-Fi capability).
+    Capability,
     Note,
     KeyValue,
 }
@@ -93,6 +95,7 @@ impl RowKind {
             RowKind::Text => "text",
             RowKind::Card => "card",
             RowKind::Devices => "devices",
+            RowKind::Capability => "caps",
             RowKind::Note => "note",
             RowKind::KeyValue => "kv",
         }
@@ -125,7 +128,7 @@ pub enum RowId {
     Phones,
     /// Android: the same, through the discovery helper.
     Helper,
-    /// The network adapter table; Enter or a click folds the Wi-Fi chip's details open.
+    /// The network adapter table; Enter or a click folds it open and closed.
     Adapters,
     Static,
 }
@@ -294,8 +297,6 @@ pub struct UiState {
     pub wifi_driver: Option<String>,
     /// Android: LAN interfaces with chip and driver, told by the helper. Chip or driver may be empty.
     pub lan_chips: Vec<(String, String, String)>,
-    /// The Wi-Fi chip's details (generation, bands, Wi-Fi Direct) are folded open.
-    pub wifi_details_open: bool,
     // Settings
     pub tab: usize,
     pub in_rail: bool,
@@ -419,7 +420,6 @@ impl UiState {
             adapters: None,
             wifi_driver: None,
             lan_chips: Vec::new(),
-            wifi_details_open: false,
             tab: 0,
             in_rail: true,
             rail_index: 0,
@@ -678,10 +678,7 @@ impl UiState {
                 }
             }
             Key::Enter => match row.kind {
-                RowKind::Devices if row.id == RowId::Adapters => {
-                    self.wifi_details_open = !self.wifi_details_open;
-                    vec![]
-                }
+                RowKind::Devices if row.id == RowId::Adapters => self.fold_adapters(),
                 RowKind::Toggle => self.toggle_row(row.id),
                 RowKind::Text => {
                     self.editing_name = true;
@@ -697,6 +694,12 @@ impl UiState {
                 _ => vec![],
             },
         }
+    }
+
+    /// Folds the adapter table open or closed, and remembers it (no restart needed).
+    fn fold_adapters(&mut self) -> Vec<Effect> {
+        self.cfg.ui.adapters_open = !self.cfg.ui.adapters_open;
+        vec![Effect::Save]
     }
 
     fn select_tab(&mut self, tab: usize) {
@@ -734,6 +737,7 @@ impl UiState {
         self.in_rail = false;
         self.row = index;
         match row.kind {
+            RowKind::Devices if row.id == RowId::Adapters => self.fold_adapters(),
             RowKind::Toggle => self.toggle_row(row.id),
             RowKind::Text => {
                 self.editing_name = true;
@@ -752,8 +756,7 @@ impl UiState {
         if row.id == RowId::Adapters {
             self.in_rail = false;
             self.row = index;
-            self.wifi_details_open = !self.wifi_details_open;
-            return vec![];
+            return self.fold_adapters();
         }
         self.in_rail = false;
         self.row = index;
@@ -1039,6 +1042,7 @@ impl UiState {
                     let manager = if self.platform == Platform::Windows { "Windows" } else { "Android TV" };
                     return vec![
                         self.adapters_card(),
+                        self.wifi_capability_card(),
                         Row::new(RowId::Static, RowKind::Card, "Wi-Fi Direct").value(format!(
                             "{manager} chooses Wi-Fi Direct's band, channel, generation and width itself. Apps can't set them, so LunaCast offers these choices only on Linux. For the best picture, cast over your network (LAN)."
                         )),
@@ -1046,8 +1050,9 @@ impl UiState {
                 }
                 let link = p2p_link_now();
                 let mut rows = vec![
-                    // What the device has comes first. Always one card, so the rows below keep their place.
+                    // What the device has comes first. Always the same cards, so the rows below keep their place.
                     self.adapters_card(),
+                    self.wifi_capability_card(),
                     Row::new(RowId::Static, RowKind::KeyValue, "Wi-Fi Direct now")
                         .value(link.unwrap_or_else(|| "no phone connected".into())),
                     Row::new(RowId::Band, RowKind::Choice, "Band").options(
@@ -1264,10 +1269,9 @@ impl UiState {
         self.cfg.wifi.radio != before
     }
 
-    /// Every network adapter in one table (Type, Name, Status, Speed now, Max speed, Driver),
-    /// with what the Wi-Fi chip can do underneath.
+    /// Every network adapter in one table (Type, Name, Status, Speed now, Max speed, Driver).
+    /// Folded, it shows one summary line, so the settings below fit without scrolling.
     fn adapters_card(&self) -> Row {
-        let generation = self.hardware.and_then(|h| h.generation);
         let wifi: Vec<Adapter> = self.adapters.iter().flatten().filter(|a| a.kind == AdapterKind::WiFi).cloned().collect();
         let mut lan: Vec<Adapter> = self.adapters.iter().flatten().filter(|a| a.kind == AdapterKind::Lan).cloned().collect();
         for (interface, chip, driver) in &self.lan_chips {
@@ -1292,6 +1296,8 @@ impl UiState {
                 lan[at].driver = Some(driver.clone());
             }
         }
+        let generation = self.hardware.and_then(|h| h.generation);
+        let open = self.cfg.ui.adapters_open;
         let mut rows: Vec<Opt> =
             wifi.iter().map(|a| device(a, self.wifi_driver.as_deref(), wifi_max_mbps(generation, &a.name))).collect();
         rows.extend(lan.iter().map(|a| device(a, None, None)));
@@ -1306,32 +1312,49 @@ impl UiState {
                 lines.push("No LAN adapter found.".into());
             }
         }
-        if let Some(hw) = self.hardware {
-            let word = |known: Option<bool>| match known {
-                Some(true) => "yes",
-                Some(false) => "no",
-                None => "unknown",
-            };
-            let newest = hw.generation.map(|g| format!("Up to Wi-Fi {g} · ")).unwrap_or_default();
-            let details = format!("{newest}5 GHz: {} · 6 GHz: {} · Wi-Fi Direct: {}", word(hw.ghz5), word(hw.ghz6), word(hw.wifi_direct));
-            // The details belong to the chip LunaCast uses, the first Wi-Fi row.
-            match rows.first_mut() {
-                Some(chip) if !wifi.is_empty() => {
-                    chip.reason = details;
-                    chip.enabled = true;
+        if !open {
+            // One line instead of the table.
+            let summary = |kind: &str, list: &[Adapter]| {
+                let on: Vec<&Adapter> = list.iter().filter(|a| a.connected).collect();
+                match (on.len(), on.first().and_then(|a| a.mbps)) {
+                    (_, _) if list.is_empty() => None,
+                    (0, _) => Some(format!("{kind}: not connected")),
+                    (1, Some(mbps)) => Some(format!("{kind}: connected, {}", speed(mbps))),
+                    (n, _) => Some(format!("{kind}: {n} of {} connected", list.len())),
                 }
-                _ => lines.push(details),
+            };
+            let mut parts: Vec<String> = [summary("Wi-Fi", &wifi), summary("LAN", &lan)].into_iter().flatten().collect();
+            if !rows.is_empty() {
+                parts.push(format!("{} adapters", rows.len()));
+                lines.insert(0, parts.join(" · "));
             }
-            if hw.wifi_direct == Some(false) {
-                lines.push("Phones and Win + K need Wi-Fi Direct to find this device.".into());
-            }
-        }
-        if !rows.is_empty() {
+            rows.clear();
+        } else if !rows.is_empty() {
             // The first row holds the column titles.
             let header = Opt { cells: ADAPTER_COLUMNS.iter().map(|c| c.to_string()).collect(), ..Opt::default() };
             rows.insert(0, header);
         }
-        Row::new(RowId::Adapters, RowKind::Devices, "Network adapters").options(rows).value(lines.join("\n")).on(self.wifi_details_open)
+        Row::new(RowId::Adapters, RowKind::Devices, "Network adapters").options(rows).value(lines.join("\n")).on(open)
+    }
+
+    /// What the Wi-Fi chip can do, as ticks: generations, bands and Wi-Fi Direct.
+    fn wifi_capability_card(&self) -> Row {
+        let Some(hw) = self.hardware else {
+            return Row::new(RowId::Static, RowKind::Capability, "Wi-Fi capability").value("Checking…");
+        };
+        let mark = |known: Option<bool>| match known {
+            Some(true) => "#yes".to_string(),
+            Some(false) => "#no".to_string(),
+            None => "?".to_string(),
+        };
+        let chip = self.adapters.iter().flatten().find(|a| a.kind == AdapterKind::WiFi).map_or("Wi-Fi".to_string(), |a| a.name.clone());
+        let mut cells = vec![chip];
+        cells.extend((4..=7).map(|g| mark(hw.generation.map(|newest| g <= newest))));
+        cells.extend([mark(hw.ghz5), mark(hw.ghz6), mark(hw.wifi_direct)]);
+        let header = Opt { cells: CAPABILITY_COLUMNS.iter().map(|c| c.to_string()).collect(), ..Opt::default() };
+        let row = Opt { cells, selected: true, ..Opt::default() };
+        let note = if hw.wifi_direct == Some(false) { "Phones and Win + K need Wi-Fi Direct to find this device." } else { "" };
+        Row::new(RowId::Static, RowKind::Capability, "Wi-Fi capability").options(vec![header, row]).value(note)
     }
 
     /// Linux: what phone casting needs, when it isn't simply working.
@@ -1366,6 +1389,9 @@ fn speed(mbps: u64) -> String {
 /// Column titles of the adapter table.
 pub const ADAPTER_COLUMNS: [&str; 6] = ["Type", "Name", "Status", "Speed now", "Max speed", "Driver"];
 
+/// Column titles of the Wi-Fi capability table. "#yes" and "#no" cells draw a tick or a cross.
+pub const CAPABILITY_COLUMNS: [&str; 8] = ["Adapter", "Wi-Fi 4", "Wi-Fi 5", "Wi-Fi 6", "Wi-Fi 7", "5 GHz", "6 GHz", "Wi-Fi Direct"];
+
 /// One adapter as a table row: Type, Name (with its system name), Status (with its address),
 /// Speed now, Max speed, Driver. "—" where there's nothing to show.
 fn device(adapter: &Adapter, driver: Option<&str>, wifi_max: Option<u64>) -> Opt {
@@ -1389,7 +1415,6 @@ fn device(adapter: &Adapter, driver: Option<&str>, wifi_max: Option<u64>) -> Opt
     let driver = adapter.driver.as_deref().or(driver).map_or_else(dash, str::to_string);
     Opt {
         label: adapter.name.clone(),
-        // Only a row with details to fold open reacts to clicks.
         enabled: false,
         selected: adapter.connected,
         reason: String::new(),
@@ -1601,8 +1626,10 @@ mod tests {
         assert!(band(&s)[1].reason.contains("no 5 GHz"));
         let row = row_index(&s, RowId::Band);
         assert!(s.click_option(row, 1).is_empty());
-        let card = s.rows().into_iter().find(|r| r.label == "Network adapters").unwrap();
-        assert!(card.value.contains("5 GHz: no · 6 GHz: unknown · Wi-Fi Direct: no"), "no Wi-Fi row yet, so the details show below");
+        let card = s.rows().into_iter().find(|r| r.label == "Wi-Fi capability").unwrap();
+        // Adapter, Wi-Fi 4–7, 5 GHz, 6 GHz, Wi-Fi Direct.
+        assert_eq!(card.options[1].cells[1..], ["?", "?", "?", "?", "#no", "?", "#no"]);
+        assert!(card.value.contains("need Wi-Fi Direct"));
     }
 
     #[test]
@@ -1637,10 +1664,11 @@ mod tests {
         s.tab = 1;
         let table = |s: &UiState| {
             let row = s.rows().into_iter().find(|r| r.label == "Network adapters").unwrap();
-            let lines = row.options.into_iter().map(|o| if o.reason.is_empty() { o.cells.join(" | ") } else { format!("{} [{}]", o.cells.join(" | "), o.reason) });
+            let lines = row.options.into_iter().map(|o| o.cells.join(" | "));
             lines.chain((!row.value.is_empty()).then_some(row.value)).collect::<Vec<_>>()
         };
         assert_eq!(table(&s), ["Checking…"]);
+        s.cfg.ui.adapters_open = true;
         assert_eq!(s.rows()[0].label, "Network adapters", "hardware comes first");
         let band = row_index(&s, RowId::Band);
         let adapter = |kind, name: &str, interface: &str, connected, mbps| Adapter {
@@ -1669,23 +1697,26 @@ mod tests {
             table(&s),
             [
                 "Type | Name | Status | Speed now | Max speed | Driver",
-                "Wi-Fi | Intel BE200 320MHz\nwlan0 | connected | 2.4 Gbit/s | ≈ 5.7 Gbit/s | iwlwifi [Up to Wi-Fi 7 · 5 GHz: yes · 6 GHz: yes · Wi-Fi Direct: yes]",
+                "Wi-Fi | Intel BE200 320MHz\nwlan0 | connected | 2.4 Gbit/s | ≈ 5.7 Gbit/s | iwlwifi",
                 "LAN | Intel I225-V\nenp3s0 | connected\n192.168.1.20 | 2.5 Gbit/s | 2.5 Gbit/s | igc",
                 "LAN | ASIX\nenp4s0 | not connected | — | — | —",
             ]
         );
-        // The table is the first stop on the tab; Enter or a click on the Wi-Fi row folds the details.
+        let caps = s.rows().into_iter().find(|r| r.label == "Wi-Fi capability").unwrap();
+        assert_eq!(caps.options[1].cells.join(" | "), "Intel BE200 320MHz | #yes | #yes | #yes | #yes | #yes | #yes | #yes");
+
+        // The table is the first stop on the tab; Enter or a click folds it, and that's saved.
         let adapters = row_index(&s, RowId::Adapters);
-        assert!(!s.rows()[adapters].on, "starts folded");
         s.screen = Screen::Settings;
         s.in_rail = false;
         s.row = adapters;
-        s.key(Key::Enter);
+        assert_eq!(s.key(Key::Enter), vec![Effect::Save]);
+        assert!(!s.cfg.ui.adapters_open);
+        assert_eq!(table(&s), ["Wi-Fi: connected, 2.4 Gbit/s · LAN: connected, 2.5 Gbit/s · 3 adapters"]);
+        assert!(!s.dirty, "folding needs no restart");
+        s.click_row(adapters);
         assert!(s.rows()[adapters].on);
-        assert!(s.click_option(adapters, 0).is_empty(), "the column titles don't react");
-        assert!(s.rows()[adapters].on);
-        s.click_option(adapters, 1);
-        assert!(!s.rows()[adapters].on);
+        assert!(Config::default().ui.adapters_open == false, "starts folded");
         assert_eq!(wifi_max_mbps(Some(7), "MEDIATEK MT7925 802.11be 160MHz 2x2"), Some(2883));
         s.adapters = Some(vec![]);
         s.hardware = None;

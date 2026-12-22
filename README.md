@@ -32,6 +32,8 @@ Protected video (HDCP, used by many streaming services) is not supported and sho
 
 ## Features
 
+![Settings → Wi-Fi & LAN: the network adapters, what the Wi-Fi card can do, and the Wi-Fi Direct settings](docs/screenshots/wifi-and-lan.png)
+
 - Cast from phones, Windows (Win + K) and GNOME Network Displays to a Linux or Windows PC
 - Leaves out the black bars a phone adds around its picture, or fills the whole screen
   (Settings → Video → Picture)

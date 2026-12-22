@@ -31,11 +31,13 @@ pub struct Ui {
     /// Linux and Windows: while casting in a window, give the window the picture's shape
     /// (tall for an upright phone), and the old size back afterwards.
     pub fit_window: bool,
+    /// Settings → Wi-Fi & LAN: the network adapter table is folded open.
+    pub adapters_open: bool,
 }
 
 impl Default for Ui {
     fn default() -> Self {
-        Self { fullscreen: false, start_on_boot: true, phones_asked: false, fit_window: true }
+        Self { fullscreen: false, start_on_boot: true, phones_asked: false, fit_window: true, adapters_open: false }
     }
 }
 

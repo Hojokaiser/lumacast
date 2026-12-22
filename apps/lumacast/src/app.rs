@@ -660,6 +660,18 @@ mod tour {
                 c.apply(|s| s.click_tab(1));
                 c.key("right");
             })),
+            ("3b-settings-wifi-adapters-open", Box::new(|c| {
+                c.apply(|s| {
+                    s.cfg.ui.adapters_open = true;
+                    vec![]
+                })
+            })),
+            ("3c-settings-wifi-adapters-folded", Box::new(|c| {
+                c.apply(|s| {
+                    s.cfg.ui.adapters_open = false;
+                    vec![]
+                })
+            })),
             ("4-settings-wifi-24ghz", Box::new(|c| c.key("left"))),
             ("4b-settings-wifi-end", Box::new(|c| (0..12).for_each(|_| c.key("down")))),
             ("4c-settings-wifi-top", Box::new(|c| (0..12).for_each(|_| c.key("up")))),
@@ -675,6 +687,7 @@ mod tour {
                     max_mbps,
                     address: mbps.map(|_| [192, 168, 100, 200].into()),
                 };
+                c.state.borrow_mut().cfg.ui.adapters_open = true;
                 c.state.borrow_mut().adapters = Some(vec![
                     adapter(WiFi, "MEDIATEK MT7925 802.11be 160MHz 2x2 PCIe Wireless Network Adapter [Filogic 360]", "wlp4s0", "mt7925e", Some(1), None),
                     adapter(Lan, "Intel Ethernet Controller I225-V", "enp3s0", "igc", Some(2500), Some(2500)),
@@ -685,11 +698,11 @@ mod tour {
                 c.render();
             })),
             ("4e-settings-many-adapters-end", Box::new(|c| (0..12).for_each(|_| c.key("down")))),
-            ("4f-settings-wifi-details-open", Box::new(|c| {
+            ("4f-settings-adapters-folded", Box::new(|c| {
                 c.apply(|s| {
                     s.click_tab(1);
                     let table = s.rows().iter().position(|r| r.id == crate::state::RowId::Adapters).unwrap_or(0);
-                    s.click_option(table, 1)
+                    s.click_row(table)
                 })
             })),
             ("5-settings-picture", Box::new(|c| {
