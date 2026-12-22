@@ -470,6 +470,11 @@ impl UiState {
                     None => "no sound",
                 };
                 self.cast_stats = format!("{video} · H.264 · {audio} · {} ms", self.cfg.video.latency_ms);
+                #[cfg(target_os = "linux")]
+                if let Some(link) = lumacast_receiver::wifi_link::p2p_links().ok().and_then(|l| l.into_iter().next()) {
+                    tracing::info!(%link, "Wi-Fi Direct link");
+                    self.cast_stats.push_str(&format!(" · {} MHz wide", link.width_mhz));
+                }
                 self.screen = Screen::Casting;
                 self.overlay = true;
                 self.cast_button = 1;
@@ -1004,21 +1009,36 @@ impl UiState {
                     }
                     None => format!("uses {}", wifi_config::default_channel(radio.band)),
                 };
+                if self.platform != Platform::Linux {
+                    // Windows and Android TV form Wi-Fi Direct links themselves: apps can't choose
+                    // the band, channel, generation or width, so don't offer choices that do nothing.
+                    let manager = if self.platform == Platform::Windows { "Windows" } else { "Android TV" };
+                    return vec![
+                        self.hardware_card(),
+                        self.lan_card(),
+                        Row::new(RowId::Static, RowKind::Card, "Wi-Fi Direct").value(format!(
+                            "{manager} chooses Wi-Fi Direct's band, channel, generation and width itself. Apps can't set them, so LunaCast offers these choices only on Linux. For the best picture, cast over your network (LAN)."
+                        )),
+                    ];
+                }
+                let link = p2p_link_now();
                 let mut rows = vec![
                     // What the device has comes first. Always two cards, so the rows below keep their place.
                     self.hardware_card(),
                     self.lan_card(),
+                    Row::new(RowId::Static, RowKind::KeyValue, "Wi-Fi Direct now")
+                        .value(link.unwrap_or_else(|| "no phone connected".into())),
                     Row::new(RowId::Band, RowKind::Choice, "Band").options(
                         BANDS.iter().map(|b| opt(band_label(*b), *b == radio.band, self.band_problem(*b))).collect(),
                     ),
                     Row::new(RowId::Channel, RowKind::Stepper, "Channel").hint("← → to change").value(channel_value).tag(channel_tag),
-                    Row::new(RowId::Generation, RowKind::Choice, "Wi-Fi generation").options(
+                    Row::new(RowId::Generation, RowKind::Choice, "Wi-Fi generation").hint("Win + K group; phones: see below").options(
                         GENERATIONS
                             .iter()
                             .map(|g| opt(&format!("Wi-Fi {}", gen_number(*g)), *g == radio.generation, self.generation_limit(*g).or_else(|| generation_problem(radio, *g))))
                             .collect(),
                     ),
-                    Row::new(RowId::Width, RowKind::Choice, "Channel width").options(
+                    Row::new(RowId::Width, RowKind::Choice, "Channel width").hint("Win + K group; phones: see below").options(
                         WIDTHS
                             .iter()
                             .map(|w| opt(&format!("{} MHz", w.mhz()), *w == radio.width, width_problem(radio, *w)))
@@ -1035,16 +1055,9 @@ impl UiState {
                 rows.push(Row::new(RowId::Static, RowKind::Card, "While on your Wi-Fi").value(
                     "Most adapters can use one channel at a time, so Wi-Fi Direct follows your router while connected. These settings apply when the receiver isn't on Wi-Fi.",
                 ));
-                let manager = match self.platform {
-                    Platform::AndroidTv => Some("Android TV"),
-                    Platform::Windows => Some("Windows"),
-                    Platform::Linux => None,
-                };
-                if let Some(manager) = manager {
-                    rows.push(Row::new(RowId::Static, RowKind::Note, "").value(format!(
-                        "{manager} manages Wi-Fi Direct itself, so these settings are saved but only used by the Linux receiver."
-                    )));
-                }
+                rows.push(Row::new(RowId::Static, RowKind::Note, "").value(
+                    "When a phone connects, NetworkManager and wpa_supplicant build the link at 20 MHz, whatever is chosen here. Band and channel apply; \"Wi-Fi Direct now\" shows what the link really uses.",
+                ));
                 rows
             }
             2 => {
@@ -1623,7 +1636,8 @@ mod tests {
         let card = s.rows().into_iter().find(|r| r.label == "Visible in Win + K").unwrap();
         assert!(card.value.contains("this PC") && !card.value.contains("helper"));
         s.tab = 1;
-        assert!(s.rows().iter().any(|r| r.value.starts_with("Windows manages Wi-Fi Direct")));
+        assert!(s.rows().iter().any(|r| r.value.starts_with("Windows chooses Wi-Fi Direct's band")));
+        assert!(!s.rows().iter().any(|r| r.id == RowId::Width), "no choices that do nothing");
     }
 
     #[test]
@@ -1658,4 +1672,15 @@ mod tests {
 /// Windows with LunaCast's own receiver switched on (experimental).
 fn cfg_own(state: &UiState) -> bool {
     state.platform == Platform::Windows && state.cfg.receiver.windows_own
+}
+
+/// The Wi-Fi Direct link as the driver reports it ("5 GHz, 5745 MHz, 20 MHz wide").
+#[cfg(target_os = "linux")]
+fn p2p_link_now() -> Option<String> {
+    lumacast_receiver::wifi_link::p2p_links().ok()?.into_iter().next().map(|l| l.to_string())
+}
+
+#[cfg(not(target_os = "linux"))]
+fn p2p_link_now() -> Option<String> {
+    None
 }

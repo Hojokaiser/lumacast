@@ -105,7 +105,8 @@ impl P2pAdvertiser {
                 };
                 let conn = conn.clone();
                 let owned = owned_group_iface.clone();
-                tokio::spawn(maintain_group(conn, p2p, plan.vendor_extension, frequency, owned))
+                let wide = group_options(&cfg.wifi.radio);
+                tokio::spawn(maintain_group(conn, p2p, plan.vendor_extension, frequency, wide, owned))
             }
         };
 
@@ -262,10 +263,11 @@ async fn maintain_group(
     p2p: Proxy<'static>,
     vendor_extension: Vec<u8>,
     frequency: Option<i32>,
+    wide: GroupOptions,
     owned: Arc<StdMutex<Option<OwnedObjectPath>>>,
 ) {
     loop {
-        match run_group(&conn, &p2p, &vendor_extension, frequency, &owned).await {
+        match run_group(&conn, &p2p, &vendor_extension, frequency, wide, &owned).await {
             Ok(()) => info!("P2P group ended; starting a new one"),
             Err(e) => warn!(error = format!("{e:#}"), "P2P group advertising failed; retrying"),
         }
@@ -278,6 +280,7 @@ async fn run_group(
     p2p: &Proxy<'static>,
     vendor_extension: &[u8],
     frequency: Option<i32>,
+    wide: GroupOptions,
     owned: &StdMutex<Option<OwnedObjectPath>>,
 ) -> Result<()> {
     let mut started = signal_stream(conn, "GroupStarted").await?;
@@ -293,7 +296,14 @@ async fn run_group(
             if let Some(freq) = frequency {
                 args.insert("frequency", Value::from(freq));
             }
-            p2p.call_method("GroupAdd", &(args,)).await.context("GroupAdd")?;
+            let mut wide_args = args.clone();
+            wide.insert_into(&mut wide_args);
+            info!(?wide, "starting the P2P group");
+            if let Err(e) = p2p.call_method("GroupAdd", &(wide_args,)).await {
+                // wpa_supplicant before 2.10 rejects the width options: start a plain group.
+                warn!(%e, "wpa_supplicant refused the Wi-Fi generation/width; starting a 20 MHz group");
+                p2p.call_method("GroupAdd", &(args,)).await.context("GroupAdd")?;
+            }
             let msg = tokio::time::timeout(Duration::from_secs(20), started.next())
                 .await
                 .context("timed out waiting for GroupStarted")?
@@ -319,6 +329,50 @@ async fn run_group(
     Ok(())
 }
 
+/// Generation and width for a group LunaCast starts itself (wpa_supplicant 2.10+ GroupAdd
+/// options). A group that a phone negotiates through NetworkManager can't take these: the
+/// D-Bus `Connect` path always builds a 20 MHz group (wpa_supplicant's dbus_new_handlers_p2p.c).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct GroupOptions {
+    ht40: bool,
+    vht: bool,
+    he: bool,
+    allow_6ghz: bool,
+    max_oper_chwidth: i32,
+}
+
+pub(crate) fn group_options(radio: &wifi_config::RadioSettings) -> GroupOptions {
+    use wifi_config::{Band, Generation, Width};
+    let mhz = match radio.width {
+        Width::Mhz20 => 20,
+        Width::Mhz40 => 40,
+        Width::Mhz80 => 80,
+        Width::Mhz160 => 160,
+        Width::Mhz320 => 320,
+    };
+    let at_least = |g: Generation| radio.generation as u8 >= g as u8;
+    let not_2ghz = radio.band != Band::Ghz2_4;
+    GroupOptions {
+        ht40: mhz >= 40,
+        vht: at_least(Generation::Wifi5) && not_2ghz && mhz >= 80,
+        he: at_least(Generation::Wifi6),
+        allow_6ghz: radio.band == Band::Ghz6,
+        max_oper_chwidth: if not_2ghz { mhz } else { mhz.min(40) },
+    }
+}
+
+impl GroupOptions {
+    fn insert_into(self, args: &mut HashMap<&str, Value>) {
+        args.insert("ht40", Value::from(self.ht40));
+        args.insert("vht", Value::from(self.vht));
+        args.insert("he", Value::from(self.he));
+        if self.allow_6ghz {
+            args.insert("allow_6ghz", Value::from(true));
+        }
+        args.insert("max_oper_chwidth", Value::from(self.max_oper_chwidth));
+    }
+}
+
 async fn existing_group(p2p: &Proxy<'static>) -> Option<OwnedObjectPath> {
     let role: String = p2p.get_property("Role").await.ok()?;
     if role != "GO" {
@@ -338,5 +392,27 @@ mod tests {
         assert_eq!(oper_channel(&RadioSettings::default()).unwrap(), (0, 0));
         let fixed = RadioSettings { band: Band::Ghz5, channel: Some(149), ..Default::default() };
         assert_eq!(oper_channel(&fixed).unwrap(), (125, 149));
+    }
+}
+
+#[cfg(test)]
+mod group_option_tests {
+    use super::*;
+    use wifi_config::{Band, Generation, RadioSettings, Width};
+
+    #[test]
+    fn wifi6_80mhz_on_5ghz_asks_for_everything() {
+        let radio = RadioSettings { band: Band::Ghz5, generation: Generation::Wifi6, width: Width::Mhz80, ..Default::default() };
+        let o = group_options(&radio);
+        assert!(o.ht40 && o.vht && o.he && !o.allow_6ghz);
+        assert_eq!(o.max_oper_chwidth, 80);
+    }
+
+    #[test]
+    fn wifi4_20mhz_stays_plain() {
+        let radio = RadioSettings { band: Band::Ghz2_4, generation: Generation::Wifi4, width: Width::Mhz20, ..Default::default() };
+        let o = group_options(&radio);
+        assert!(!o.ht40 && !o.vht && !o.he);
+        assert_eq!(o.max_oper_chwidth, 20);
     }
 }
