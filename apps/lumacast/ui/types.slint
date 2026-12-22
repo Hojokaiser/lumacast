@@ -3,6 +3,8 @@ export struct OptionItem {
     enabled: bool,
     selected: bool,
     reason: string,
+    // Table rows (the adapter table): one text per column. The first row holds the titles.
+    cells: [string],
 }
 
 // kind: "choice" | "stepper" | "toggle" | "text" | "card" | "devices" | "note" | "kv"

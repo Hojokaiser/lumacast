@@ -547,6 +547,7 @@ impl Controller {
                             enabled: o.enabled,
                             selected: o.selected,
                             reason: o.reason.into(),
+                            cells: Rc::new(slint::VecModel::from(o.cells.into_iter().map(Into::into).collect::<Vec<slint::SharedString>>())).into(),
                         })
                         .collect::<Vec<_>>(),
                 )),

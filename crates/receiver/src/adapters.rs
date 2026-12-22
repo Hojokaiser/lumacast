@@ -129,7 +129,10 @@ mod system {
     pub fn list() -> Vec<Adapter> {
         let addresses = if_addrs::get_if_addrs().unwrap_or_default();
         let mut interfaces: Vec<_> = std::fs::read_dir("/sys/class/net").into_iter().flatten().flatten().map(|e| e.path()).collect();
-        interfaces.sort();
+        // Wi-Fi Direct groups ("p2p-wlan0-0") are extra interfaces of the same chip: the main one
+        // must come first, so the chip is shown with its real connection.
+        let p2p = |p: &std::path::PathBuf| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("p2p-"));
+        interfaces.sort_by_key(|p| (p2p(p), p.clone()));
         let mut seen_wifi = HashSet::new();
         let mut found = Vec::new();
         for path in interfaces {
@@ -156,7 +159,11 @@ mod system {
                 driver,
                 connected,
                 max_mbps: if wifi { None } else { super::ethtool::max_mbps(&interface) },
-                mbps: line(&path.join("speed")).and_then(|s| s.parse().ok()).filter(|s| connected && *s > 0),
+                mbps: if wifi {
+                    crate::wifi_link::link_mbps(&interface).filter(|_| connected)
+                } else {
+                    line(&path.join("speed")).and_then(|s| s.parse().ok()).filter(|s| connected && *s > 0)
+                },
                 address: addresses.iter().filter(|a| a.name == interface).find_map(|a| match a.ip() {
                     std::net::IpAddr::V4(ip) => Some(ip),
                     _ => None,

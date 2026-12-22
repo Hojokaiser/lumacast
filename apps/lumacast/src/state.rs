@@ -128,13 +128,15 @@ pub enum RowId {
     Static,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Opt {
     pub label: String,
     pub enabled: bool,
     pub selected: bool,
     /// Why the option is unavailable (shown on hover/focus).
     pub reason: String,
+    /// Table rows (the adapter table): one text per column.
+    pub cells: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1014,8 +1016,7 @@ impl UiState {
                     // the band, channel, generation or width, so don't offer choices that do nothing.
                     let manager = if self.platform == Platform::Windows { "Windows" } else { "Android TV" };
                     return vec![
-                        self.hardware_card(),
-                        self.lan_card(),
+                        self.adapters_card(),
                         Row::new(RowId::Static, RowKind::Card, "Wi-Fi Direct").value(format!(
                             "{manager} chooses Wi-Fi Direct's band, channel, generation and width itself. Apps can't set them, so LunaCast offers these choices only on Linux. For the best picture, cast over your network (LAN)."
                         )),
@@ -1023,9 +1024,8 @@ impl UiState {
                 }
                 let link = p2p_link_now();
                 let mut rows = vec![
-                    // What the device has comes first. Always two cards, so the rows below keep their place.
-                    self.hardware_card(),
-                    self.lan_card(),
+                    // What the device has comes first. Always one card, so the rows below keep their place.
+                    self.adapters_card(),
                     Row::new(RowId::Static, RowKind::KeyValue, "Wi-Fi Direct now")
                         .value(link.unwrap_or_else(|| "no phone connected".into())),
                     Row::new(RowId::Band, RowKind::Choice, "Band").options(
@@ -1242,32 +1242,11 @@ impl UiState {
         self.cfg.wifi.radio != before
     }
 
-    fn hardware_card(&self) -> Row {
-        let mut lines = Vec::new();
-        let wifi = self.adapters.iter().flatten().filter(|a| a.kind == AdapterKind::WiFi);
-        let devices: Vec<_> = wifi.map(|a| device(a, self.wifi_driver.as_deref())).collect();
-        if devices.is_empty() && self.adapters.is_some() {
-            lines.push("No Wi-Fi adapter found. Phones and Win + K need one to find this device.".into());
-        }
-        if let Some(hw) = self.hardware {
-            let word = |known: Option<bool>| match known {
-                Some(true) => "yes",
-                Some(false) => "no",
-                None => "unknown",
-            };
-            let newest = hw.generation.map(|g| format!("Up to Wi-Fi {g} · ")).unwrap_or_default();
-            lines.push(format!("{newest}5 GHz: {} · 6 GHz: {} · Wi-Fi Direct: {}", word(hw.ghz5), word(hw.ghz6), word(hw.wifi_direct)));
-            if hw.wifi_direct == Some(false) {
-                lines.push("Phones and Win + K need Wi-Fi Direct to find this device.".into());
-            }
-        }
-        if devices.is_empty() && lines.is_empty() {
-            lines.push("Checking…".into());
-        }
-        Row::new(RowId::Static, RowKind::Devices, "This device's Wi-Fi").options(devices).value(lines.join("\n"))
-    }
-
-    fn lan_card(&self) -> Row {
+    /// Every network adapter in one table (Type, Name, Status, Speed now, Max speed, Driver),
+    /// with what the Wi-Fi chip can do underneath.
+    fn adapters_card(&self) -> Row {
+        let generation = self.hardware.and_then(|h| h.generation);
+        let wifi: Vec<Adapter> = self.adapters.iter().flatten().filter(|a| a.kind == AdapterKind::WiFi).cloned().collect();
         let mut lan: Vec<Adapter> = self.adapters.iter().flatten().filter(|a| a.kind == AdapterKind::Lan).cloned().collect();
         for (interface, chip, driver) in &self.lan_chips {
             let at = lan.iter().position(|a| a.interface == *interface).unwrap_or_else(|| {
@@ -1291,12 +1270,38 @@ impl UiState {
                 lan[at].driver = Some(driver.clone());
             }
         }
-        let note = match (&self.adapters, lan.is_empty()) {
-            (_, false) => "",
-            (Some(_), true) => "No LAN adapter found.",
-            (None, true) => "Checking…",
-        };
-        Row::new(RowId::Static, RowKind::Devices, "This device's LAN").options(lan.iter().map(|a| device(a, None)).collect()).value(note)
+        let mut rows: Vec<Opt> =
+            wifi.iter().map(|a| device(a, self.wifi_driver.as_deref(), wifi_max_mbps(generation, &a.name))).collect();
+        rows.extend(lan.iter().map(|a| device(a, None, None)));
+        let mut lines = Vec::new();
+        if self.adapters.is_none() && rows.is_empty() {
+            lines.push("Checking…".to_string());
+        } else {
+            if wifi.is_empty() {
+                lines.push("No Wi-Fi adapter found. Phones and Win + K need one to find this device.".into());
+            }
+            if lan.is_empty() {
+                lines.push("No LAN adapter found.".into());
+            }
+        }
+        if let Some(hw) = self.hardware {
+            let word = |known: Option<bool>| match known {
+                Some(true) => "yes",
+                Some(false) => "no",
+                None => "unknown",
+            };
+            let newest = hw.generation.map(|g| format!("Wi-Fi: up to Wi-Fi {g} · ")).unwrap_or_default();
+            lines.push(format!("{newest}5 GHz: {} · 6 GHz: {} · Wi-Fi Direct: {}", word(hw.ghz5), word(hw.ghz6), word(hw.wifi_direct)));
+            if hw.wifi_direct == Some(false) {
+                lines.push("Phones and Win + K need Wi-Fi Direct to find this device.".into());
+            }
+        }
+        if !rows.is_empty() {
+            // The first row holds the column titles.
+            let header = Opt { cells: ADAPTER_COLUMNS.iter().map(|c| c.to_string()).collect(), ..Opt::default() };
+            rows.insert(0, header);
+        }
+        Row::new(RowId::Static, RowKind::Devices, "Network adapters").options(rows).value(lines.join("\n"))
     }
 
     /// Linux: what phone casting needs, when it isn't simply working.
@@ -1320,27 +1325,67 @@ impl UiState {
 }
 
 /// One adapter in a hardware card: "connected, 1 Gbit/s · 192.168.1.20 · up to 2.5 Gbit/s · enp3s0 · driver igc"
-fn device(adapter: &Adapter, driver: Option<&str>) -> Opt {
-    let speed = |mbps: u64| match mbps {
+/// Mbit/s as people say it: "2.5 Gbit/s", "100 Mbit/s".
+fn speed(mbps: u64) -> String {
+    match mbps {
         1000.. => format!("{} Gbit/s", (mbps / 100) as f64 / 10.0),
         _ => format!("{mbps} Mbit/s"),
-    };
-    let mut parts = vec![match (adapter.connected, adapter.mbps) {
-        (false, _) => "not connected".into(),
-        (true, None) => "connected".into(),
-        (true, Some(mbps)) => format!("connected, {}", speed(mbps)),
-    }];
-    parts.extend(adapter.address.map(|ip| ip.to_string()));
-    parts.extend(adapter.max_mbps.map(|max| format!("up to {}", speed(max))));
-    if !adapter.interface.is_empty() {
-        parts.push(adapter.interface.clone());
     }
-    parts.extend(adapter.driver.as_deref().or(driver).map(|d| format!("driver {d}")));
-    Opt { label: adapter.name.clone(), enabled: true, selected: adapter.connected, reason: parts.join(" · ") }
+}
+
+/// Column titles of the adapter table.
+pub const ADAPTER_COLUMNS: [&str; 6] = ["Type", "Name", "Status", "Speed now", "Max speed", "Driver"];
+
+/// One adapter as a table row: Type, Name (with its system name), Status (with its address),
+/// Speed now, Max speed, Driver. "—" where there's nothing to show.
+fn device(adapter: &Adapter, driver: Option<&str>, wifi_max: Option<u64>) -> Opt {
+    let dash = || "—".to_string();
+    let kind = match adapter.kind {
+        AdapterKind::WiFi => "Wi-Fi",
+        AdapterKind::Lan => "LAN",
+    };
+    let name = if adapter.interface.is_empty() { adapter.name.clone() } else { format!("{}\n{}", adapter.name, adapter.interface) };
+    let status = match (adapter.connected, adapter.address) {
+        (false, _) => "not connected".to_string(),
+        (true, None) => "connected".to_string(),
+        (true, Some(ip)) => format!("connected\n{ip}"),
+    };
+    let now = adapter.mbps.filter(|_| adapter.connected).map_or_else(dash, speed);
+    let max = match (adapter.max_mbps, adapter.kind) {
+        (Some(m), _) => speed(m),
+        (None, AdapterKind::WiFi) => wifi_max.map_or_else(dash, |m| format!("≈ {}", speed(m))),
+        (None, AdapterKind::Lan) => dash(),
+    };
+    let driver = adapter.driver.as_deref().or(driver).map_or_else(dash, str::to_string);
+    Opt {
+        label: adapter.name.clone(),
+        enabled: true,
+        selected: adapter.connected,
+        reason: String::new(),
+        cells: vec![kind.into(), name, status, now, max, driver],
+    }
+}
+
+/// Fastest Wi-Fi link a typical two-antenna PC adapter of this generation reaches, at the
+/// widest channel its name mentions ("BE200 320MHz", "MT7925 ... 160MHz"), else the widest
+/// the generation allows. An estimate, so the table marks it with "≈".
+fn wifi_max_mbps(generation: Option<u8>, chip: &str) -> Option<u64> {
+    let named_width = chip
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .find_map(|w| w.strip_suffix("MHz").and_then(|n| n.parse::<u32>().ok()));
+    // 2 streams at the fastest rate: Mbit/s per 20 MHz of channel.
+    let (per_20mhz, widest) = match generation? {
+        7.. => (360.4, 320),
+        6 => (300.2, 160),
+        5 => (216.7, 160),
+        _ => (75.0, 40),
+    };
+    let width = named_width.filter(|w| (20..=widest).contains(w)).unwrap_or(widest);
+    Some((per_20mhz * f64::from(width / 20)) as u64)
 }
 
 fn opt(label: &str, selected: bool, problem: Option<String>) -> Opt {
-    Opt { label: label.into(), enabled: problem.is_none(), selected, reason: problem.unwrap_or_default() }
+    Opt { label: label.into(), enabled: problem.is_none(), selected, reason: problem.unwrap_or_default(), cells: Vec::new() }
 }
 
 #[cfg(test)]
@@ -1523,7 +1568,7 @@ mod tests {
         assert!(band(&s)[1].reason.contains("no 5 GHz"));
         let row = row_index(&s, RowId::Band);
         assert!(s.click_option(row, 1).is_empty());
-        let card = s.rows().into_iter().find(|r| r.label == "This device's Wi-Fi").unwrap();
+        let card = s.rows().into_iter().find(|r| r.label == "Network adapters").unwrap();
         assert!(card.value.contains("5 GHz: no · 6 GHz: unknown · Wi-Fi Direct: no"));
     }
 
@@ -1557,14 +1602,13 @@ mod tests {
     fn adapters_are_listed() {
         let mut s = state();
         s.tab = 1;
-        let card = |s: &UiState, label: &str| {
-            let row = s.rows().into_iter().find(|r| r.label == label).unwrap();
-            let devices = row.options.into_iter().map(|o| format!("{} | {}", o.label, o.reason));
-            devices.chain((!row.value.is_empty()).then_some(row.value)).collect::<Vec<_>>()
+        let table = |s: &UiState| {
+            let row = s.rows().into_iter().find(|r| r.label == "Network adapters").unwrap();
+            let lines = row.options.into_iter().map(|o| o.cells.join(" | "));
+            lines.chain((!row.value.is_empty()).then_some(row.value)).collect::<Vec<_>>()
         };
-        assert_eq!(card(&s, "This device's LAN"), ["Checking…"]);
-        assert_eq!(s.rows()[0].label, "This device's Wi-Fi", "hardware comes first");
-        assert_eq!(s.rows()[1].label, "This device's LAN");
+        assert_eq!(table(&s), ["Checking…"]);
+        assert_eq!(s.rows()[0].label, "Network adapters", "hardware comes first");
         let band = row_index(&s, RowId::Band);
         let adapter = |kind, name: &str, interface: &str, connected, mbps| Adapter {
             kind,
@@ -1581,38 +1625,37 @@ mod tests {
         lan.max_mbps = Some(2500);
         lan.address = Some("192.168.1.20".parse().unwrap());
         s.adapters = Some(vec![
-            adapter(AdapterKind::WiFi, "Intel BE200", "wlan0", false, None),
+            adapter(AdapterKind::WiFi, "Intel BE200 320MHz", "wlan0", true, Some(2401)),
             lan,
-            adapter(AdapterKind::Lan, "ASIX", "enp4s0", true, Some(100)),
-            adapter(AdapterKind::Lan, "ASIX", "enp5s0", false, None),
-            adapter(AdapterKind::Lan, "Realtek", "enp6s0", false, None),
+            adapter(AdapterKind::Lan, "ASIX", "enp4s0", false, None),
         ]);
-        s.wifi_driver = Some("1.2".into());
-        assert_eq!(card(&s, "This device's Wi-Fi"), ["Intel BE200 | not connected · wlan0 · driver 1.2"]);
+        s.wifi_driver = Some("iwlwifi".into());
+        s.hardware = Some(WifiHardware { ghz5: Some(true), ghz6: Some(true), wifi_direct: Some(true), generation: Some(7) });
         assert_eq!(row_index(&s, RowId::Band), band, "finding the hardware doesn't move the selected row");
         assert_eq!(
-            card(&s, "This device's LAN"),
+            table(&s),
             [
-                "Intel I225-V | connected, 2.5 Gbit/s · 192.168.1.20 · up to 2.5 Gbit/s · enp3s0 · driver igc",
-                "ASIX | connected, 100 Mbit/s · enp4s0",
-                "ASIX | not connected · enp5s0",
-                "Realtek | not connected · enp6s0",
+                "Type | Name | Status | Speed now | Max speed | Driver",
+                "Wi-Fi | Intel BE200 320MHz\nwlan0 | connected | 2.4 Gbit/s | ≈ 5.7 Gbit/s | iwlwifi",
+                "LAN | Intel I225-V\nenp3s0 | connected\n192.168.1.20 | 2.5 Gbit/s | 2.5 Gbit/s | igc",
+                "LAN | ASIX\nenp4s0 | not connected | — | — | —",
+                "Wi-Fi: up to Wi-Fi 7 · 5 GHz: yes · 6 GHz: yes · Wi-Fi Direct: yes",
             ]
         );
+        assert_eq!(wifi_max_mbps(Some(7), "MEDIATEK MT7925 802.11be 160MHz 2x2"), Some(2883));
         s.adapters = Some(vec![]);
-        assert_eq!(card(&s, "This device's LAN"), ["No LAN adapter found."]);
-        assert!(card(&s, "This device's Wi-Fi")[0].starts_with("No Wi-Fi adapter"));
+        s.hardware = None;
+        assert_eq!(table(&s)[0], "No Wi-Fi adapter found. Phones and Win + K need one to find this device.\nNo LAN adapter found.");
 
         // Android: the app knows only "Ethernet" until the helper names the chips.
         s.adapters = Some(vec![adapter(AdapterKind::Lan, "Ethernet", "eth0", true, None)]);
-        assert_eq!(card(&s, "This device's LAN"), ["Ethernet | connected · eth0"]);
         s.lan_chips = vec![
             ("eth0".into(), String::new(), "stmmaceth".into()),
             ("eth1".into(), "Realtek USB 10/100/1000 LAN".into(), "r8152".into()),
         ];
         assert_eq!(
-            card(&s, "This device's LAN"),
-            ["Ethernet | connected · eth0 · driver stmmaceth", "Realtek USB 10/100/1000 LAN | not connected · eth1 · driver r8152"]
+            &table(&s)[1..3],
+            ["LAN | Ethernet\neth0 | connected | — | — | stmmaceth", "LAN | Realtek USB 10/100/1000 LAN\neth1 | not connected | — | — | r8152"]
         );
     }
 

@@ -527,24 +527,27 @@ component SettingRowView inherits VerticalLayout {
     callback step(int);
     callback name-accepted(string);
 
-    // Network adapters: one line each, with a dot that is green while connected.
+    // Network adapters as a table: the first row holds the column titles, every other row is
+    // one adapter, with a dot that is green while connected.
     if root.item.kind == "devices": Rectangle {
         border-radius: 1.2rem;
         background: Theme.panel;
         border-width: 1px;
         border-color: Theme.line;
+        // Type, Name, Status, Speed now, Max speed, Driver.
+        property <[length]> column-widths: [5rem, 20rem, 11rem, 8.5rem, 9rem, 9rem];
         VerticalLayout {
             padding: 1.1rem;
             padding-left: 1.6rem;
             padding-right: 1.6rem;
-            spacing: 0.5rem;
+            spacing: 0.55rem;
             Text {
                 text: root.item.label;
                 color: Theme.fg;
                 font-size: 1.25rem;
                 font-weight: 700;
             }
-            for device in root.item.options: HorizontalLayout {
+            for device[row] in root.item.options: HorizontalLayout {
                 spacing: 1rem;
                 VerticalLayout {
                     alignment: start;
@@ -553,28 +556,23 @@ component SettingRowView inherits VerticalLayout {
                         width: 0.7rem;
                         height: 0.7rem;
                         border-radius: self.width / 2;
-                        background: device.selected ? Theme.ok : Theme.disabled-fg;
+                        background: row == 0 ? transparent : device.selected ? Theme.ok : Theme.disabled-fg;
                     }
                 }
-                Text {
-                    width: 24rem;
-                    text: device.label;
-                    color: Theme.fg;
-                    font-size: 1.15rem;
-                    wrap: word-wrap;
-                }
-                Text {
-                    horizontal-stretch: 1;
-                    text: device.reason;
-                    color: Theme.muted;
-                    font-size: 1.15rem;
+                for cell[column] in device.cells: Text {
+                    width: column-widths[column];
+                    horizontal-stretch: column == 1 ? 1 : 0;
+                    text: cell;
+                    color: row == 0 ? Theme.muted : column == 1 ? Theme.fg : Theme.muted;
+                    font-size: row == 0 ? 1rem : 1.1rem;
+                    font-weight: row == 0 ? 700 : 400;
                     wrap: word-wrap;
                 }
             }
             if root.item.value != "": Text {
                 text: root.item.value;
                 color: Theme.muted;
-                font-size: 1.15rem;
+                font-size: 1.1rem;
                 wrap: word-wrap;
             }
         }

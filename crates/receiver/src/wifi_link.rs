@@ -73,6 +73,46 @@ fn interfaces() -> io::Result<Vec<(u32, P2pLink)>> {
     Ok(links)
 }
 
+const NL80211_CMD_GET_STATION: u8 = 17;
+const NL80211_ATTR_IFINDEX: u16 = 3;
+const NL80211_ATTR_STA_INFO: u16 = 21;
+const NL80211_STA_INFO_TX_BITRATE: u16 = 8;
+const NL80211_STA_INFO_RX_BITRATE: u16 = 14;
+const NL80211_RATE_INFO_BITRATE: u16 = 1;
+const NL80211_RATE_INFO_BITRATE32: u16 = 5;
+
+/// The speed a Wi-Fi interface talks to its router (or group) right now, in Mbit/s: the faster
+/// of sending and receiving, as the driver reports it. `None` when not connected.
+pub fn link_mbps(interface: &str) -> Option<u64> {
+    let name = std::ffi::CString::new(interface).ok()?;
+    // SAFETY: NUL-terminated name.
+    let index = unsafe { libc::if_nametoindex(name.as_ptr()) };
+    if index == 0 {
+        return None;
+    }
+    let sock = Netlink::open().ok()?;
+    let family = sock.family_id("nl80211").ok()?;
+    let mut payload = Vec::new();
+    attr(&mut payload, NL80211_ATTR_IFINDEX, &index.to_ne_bytes());
+    let stations = sock.dump(family, NL80211_CMD_GET_STATION, &payload).ok()?;
+    stations
+        .iter()
+        .filter_map(|a| a.iter().find(|(k, _)| *k == NL80211_ATTR_STA_INFO))
+        .flat_map(|(_, info)| attrs(info))
+        .filter(|(k, _)| matches!(*k, NL80211_STA_INFO_TX_BITRATE | NL80211_STA_INFO_RX_BITRATE))
+        .filter_map(|(_, rate)| {
+            let rate = attrs(&rate);
+            let get = |t: u16| rate.iter().find(|(k, _)| *k == t).map(|(_, v)| v.clone());
+            let units = get(NL80211_RATE_INFO_BITRATE32)
+                .and_then(|v| v.get(..4).map(|b| u32::from_ne_bytes([b[0], b[1], b[2], b[3]])))
+                .or_else(|| get(NL80211_RATE_INFO_BITRATE).and_then(|v| v.get(..2).map(|b| u16::from_ne_bytes([b[0], b[1]]) as u32)))?;
+            // In units of 100 kbit/s.
+            Some(u64::from(units) / 10)
+        })
+        .filter(|m| *m > 0)
+        .max()
+}
+
 struct Netlink(i32);
 
 impl Drop for Netlink {
@@ -216,6 +256,13 @@ mod tests {
                 assert!(links.iter().all(|(_, l)| l.freq_mhz > 0));
             }
             Err(e) => eprintln!("no nl80211 here: {e}"),
+        }
+    }
+
+    #[test]
+    fn reads_the_wifi_speed() {
+        for (_, l) in interfaces().unwrap_or_default() {
+            eprintln!("{} {:?} Mbit/s", l.interface, link_mbps(&l.interface));
         }
     }
 
