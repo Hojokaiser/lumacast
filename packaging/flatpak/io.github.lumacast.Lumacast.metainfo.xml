@@ -21,7 +21,7 @@
     <ul>
       <li>Choose the name other devices see</li>
       <li>See your Wi-Fi and LAN hardware, and the Wi-Fi settings it supports</li>
-      <li>Up to 1080p60 H.264 video (Cisco OpenH264) with LPCM sound, free of royalties</li>
+      <li>Up to 1080p60 H.264 video (Cisco OpenH264) with LPCM or AAC-LC sound, free of royalties</li>
     </ul>
     <p>
       Phones and Win + K need a Wi-Fi adapter with Wi-Fi Direct, NetworkManager, and a one-time setup in
@@ -52,7 +52,7 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="2026.12.21.20.31" date="2026-12-21"/>
+    <release version="2026.12.22.04.09" date="2026-12-22"/>
     <release version="0.1.2" date="2026-12-12"/>
     <release version="0.1.1" date="2026-12-10">
       <description>

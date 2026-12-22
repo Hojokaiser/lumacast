@@ -1,29 +1,27 @@
 #!/bin/bash
-# Runs INSIDE the Flatpak runtime (org.freedesktop.Platform 25.08 with codecs-extra):
+# Runs INSIDE the Flatpak runtime (org.freedesktop.Platform 25.08):
 # copies the LunaCast programs, the GStreamer plugins they use and every library they need,
 # down to glibc, into an AppDir. Then it runs on any distribution with nothing installed.
-#   collect.sh <flatpak build dir>/files <AppDir> [small FFmpeg lib dir from build-ffmpeg.sh]
+#   collect.sh <flatpak build dir>/files <AppDir>
 set -euo pipefail
-app="$1"; out="$2"; slim="${3:-}"
+app="$1"; out="$2"
 gst=/usr/lib/x86_64-linux-gnu/gstreamer-1.0
-extra=/usr/lib/x86_64-linux-gnu/codecs-extra/lib
 rm -rf "$out"; mkdir -p "$out/bin" "$out/lib/gstreamer-1.0" "$out/libexec"
 cp "$app/bin/lumacast" "$out/bin/"
 # bzip2 unpacks Cisco's OpenH264 on the first start (AppRun). The download itself uses the
 # host's curl or wget: bundling curl would add about 12 MB of libraries.
 cp /usr/bin/bzip2 "$out/bin/"
 # Only the plugins the playback pipeline uses (see crates/receiver/src/media.rs).
+# Sound is Miracast LPCM (stream type 0x83, decoded by dvdlpcmdec), so no FFmpeg is needed.
 for p in coreelements udp rtpmanager rtp mpegtsdemux videoparsersbad audioparsers playback \
          typefindfunctions audioconvert audioresample videoconvertscale autodetect app \
-         pulseaudio alsa volume libav; do
+         pulseaudio alsa volume dvdlpcmdec; do
     cp "$gst/libgst$p.so" "$out/lib/gstreamer-1.0/"
 done
 # openh264dec, built with the app (packaging/openh264). Cisco's library itself is not bundled.
 cp "$app/lib/gstreamer-1.0/libgstopenh264.so" "$out/lib/gstreamer-1.0/"
 # Libraries Slint loads with dlopen, so ldd can't see them.
 extras=$(ls /usr/lib/x86_64-linux-gnu/{libwayland-client,libwayland-cursor,libxkbcommon,libxkbcommon-x11,libX11-xcb,libX11,libXcursor,libXi,libXrandr,libxcb}.so.? 2>/dev/null)
-# The small FFmpeg (build-ffmpeg.sh) wins over the runtime's full one, so its encoders stay out.
-export LD_LIBRARY_PATH=${slim:+$slim:}$extra
 for f in "$out"/bin/* "$out"/lib/gstreamer-1.0/*.so $extras; do
     ldd "$f" | awk '/=> \//{print $3} /^\t\/.*ld-linux/{print $1}'
     echo "$f" | grep -v "^$out" || true

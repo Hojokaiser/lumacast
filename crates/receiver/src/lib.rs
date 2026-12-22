@@ -19,6 +19,7 @@ mod p2p_windows;
 pub mod ts;
 pub mod wifi_hardware;
 pub mod adapters;
+pub mod aac;
 #[cfg(windows)]
 mod windows_receiver;
 

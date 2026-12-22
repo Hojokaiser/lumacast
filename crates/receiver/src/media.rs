@@ -22,6 +22,11 @@ pub trait MediaBackend: Send + Sync {
     fn frame_output(&self) -> Option<FrameOutput> {
         None
     }
+
+    /// Whether this backend plays AAC-LC sound (LPCM is always played).
+    fn plays_aac(&self) -> bool {
+        false
+    }
 }
 
 /// Receives decoded frames: width, height and tightly packed RGBA pixels.

@@ -343,7 +343,9 @@ async fn run_session(
     status: StatusFn,
     source: String,
 ) -> Result<()> {
-    let mut sink = WfdSink::new(cfg.sink_config(), target.ip().to_string());
+    let mut sink_cfg = cfg.sink_config();
+    sink_cfg.aac = media.plays_aac();
+    let mut sink = WfdSink::new(sink_cfg, target.ip().to_string());
     let mut decoder = rtsp::Decoder::new();
     let mut playback: Option<Box<dyn MediaSession>> = None;
     let mut uibc_port: Option<u16> = None;

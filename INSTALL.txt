@@ -15,25 +15,25 @@ LINUX PC: CHOOSE ONE OF TWO FILES
 Both contain everything LunaCast needs except Cisco's free H.264 video decoder
 (OpenH264). LunaCast fetches it from Cisco once, so the PC needs internet once. That way
 Cisco's license covers the H.264 patent fees, and nobody has to pay anything.
-Sound is LPCM (uncompressed, royalty-free). OpenH264 Video Codec provided by Cisco Systems, Inc.
+Sound is LPCM or AAC-LC (royalty-free). OpenH264 Video Codec provided by Cisco Systems, Inc.
 
-A. lumacast-2026.12.21.20.31-linux.AppImage  (simplest; nothing to install)
+A. lumacast-2026.12.22.04.09-linux.AppImage  (simplest; nothing to install)
    1. Copy the file to a folder you will keep, such as your home folder.
    2. Right-click it > Properties > switch on "Allow executing as program"
       (or "Executable as Program"). Then double-click it.
       In a terminal instead:
-          chmod +x lumacast-2026.12.21.20.31-linux.AppImage
-          ./lumacast-2026.12.21.20.31-linux.AppImage
+          chmod +x lumacast-2026.12.22.04.09-linux.AppImage
+          ./lumacast-2026.12.22.04.09-linux.AppImage
    3. The first start downloads Cisco's decoder (about 0.6 MB). If the PC was offline,
       start LunaCast again once it is online.
 
-B. The folder lumacast-2026.12.21.20.31-flatpak  (for Linux with Flatpak)
+B. The folder lumacast-2026.12.22.04.09-flatpak  (for Linux with Flatpak)
    1. Only if your Linux has no Flatpak yet (Ubuntu, for example): install Flatpak
       with the app store or "sudo apt install flatpak". Fedora, Mint and many others have it.
    2. Open a terminal in that folder and install the three files in this order:
           flatpak install --user -y 1-freedesktop-platform.flatpak
           flatpak install --user -y 2-freedesktop-graphics.flatpak
-          flatpak install --user -y 3-lumacast-2026.12.21.20.31.flatpak
+          flatpak install --user -y 3-lumacast-2026.12.22.04.09.flatpak
    3. Install Cisco's H.264 decoder (needs internet once):
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y flathub org.freedesktop.Platform.openh264//2.5.1
@@ -57,7 +57,7 @@ Phones need a Wi-Fi adapter in the PC that supports Wi-Fi Direct. Keep Wi-Fi swi
 also when the PC uses a network cable.
 
 
-WINDOWS PC     lumacast-2026.12.21.20.31-windows.exe
+WINDOWS PC     lumacast-2026.12.22.04.09-windows.exe
 -----------------------------------------
 Windows 10 (version 2004 or newer) or Windows 11, 64-bit. There is no installer.
 
@@ -67,11 +67,9 @@ Windows 10 (version 2004 or newer) or Windows 11, 64-bit. There is no installer.
 3. When the firewall asks, allow LunaCast on private networks.
 4. Keep Wi-Fi switched on, and turn off "Projecting to this PC" in
    Settings > System, because it uses the same connection.
-5. The first start downloads Cisco's free H.264 video decoder (OpenH264, about 0.5 MB),
-   so the PC needs internet once. If it was offline, start LunaCast again when online.
 
-Video: H.264, decoded by Cisco's OpenH264. Sound: LPCM (uncompressed). Both are free of royalties.
-OpenH264 Video Codec provided by Cisco Systems, Inc.
+Windows' own Miracast receiver decodes the picture and sound (licensed by Microsoft), so
+nothing is downloaded and nobody has to pay anything.
 
 
 ANDROID TV OR TV BOX     lumacast-2026.12.16.10.01-android-does-not-work.apk

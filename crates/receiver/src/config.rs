@@ -218,6 +218,7 @@ impl Config {
             rtp_port: self.network.rtp_port,
             video: VideoLimits { max_width, max_height, max_fps: self.video.max_fps, allow_interlaced: false },
             audio: self.audio.enabled,
+            aac: false,
             uibc: self.input.uibc,
         }
     }

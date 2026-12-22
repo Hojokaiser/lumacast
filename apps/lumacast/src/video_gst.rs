@@ -13,7 +13,7 @@ use lumacast_receiver::media::{audio_description, source_description};
 use lumacast_receiver::{Config, MediaBackend, MediaSession};
 use slint::{Rgba8Pixel, SharedPixelBuffer};
 use tracing::{info, warn};
-use wfd_core::MediaParams;
+use wfd_core::{AudioCodec, MediaParams};
 
 use crate::app::FrameSink;
 
@@ -79,16 +79,37 @@ fn check_h264_decoder() -> Result<()> {
 }
 
 impl MediaBackend for GstAppSink {
+    fn plays_aac(&self) -> bool {
+        true
+    }
+
     fn start(&self, cfg: &Config, params: &MediaParams) -> Result<Box<dyn MediaSession>> {
         init_gstreamer()?;
         if params.video.is_some() {
             check_h264_decoder()?;
         }
+        let aac = cfg.audio.enabled && params.audio == Some(AudioCodec::Aac);
         let mut description = source_description(cfg, params);
+        if aac {
+            // AAC-LC is decoded in Rust (lumacast_receiver::aac): decodebin hands it over undecoded.
+            description = description.replacen(
+                "decodebin name=dec",
+                "decodebin name=dec caps=\"video/x-raw(ANY);audio/x-raw(ANY);audio/mpeg\"",
+                1,
+            );
+        }
         description.push_str(
             " dec. ! videoconvert ! video/x-raw,format=RGBA ! appsink name=video max-buffers=1 drop=true sync=false",
         );
-        if let Some(audio) = audio_description(cfg, params) {
+        if aac {
+            description.push_str(&format!(
+                " dec. ! audio/mpeg ! appsink name=aac sync=false \
+                 appsrc name=pcm format=time is-live=true do-timestamp=true \
+                 caps=audio/x-raw,format=S16LE,layout=interleaved,rate=48000,channels=2 \
+                 ! audioconvert ! audioresample ! queue ! {} sync=false",
+                cfg.audio.sink
+            ));
+        } else if let Some(audio) = audio_description(cfg, params) {
             description.push_str(&audio);
         }
         info!(pipeline = %description, "starting in-window playback");
@@ -129,6 +150,9 @@ impl MediaBackend for GstAppSink {
                 .build(),
         );
 
+        if aac {
+            connect_aac(&pipeline)?;
+        }
         pipeline.set_state(gst::State::Playing).context("starting playback")?;
 
         let stop = Arc::new(AtomicBool::new(false));
@@ -149,4 +173,54 @@ impl MediaBackend for GstAppSink {
 
         Ok(Box::new(Playing { pipeline, stop }))
     }
+}
+
+/// Feeds ADTS frames from the `aac` appsink through the AAC-LC decoder into the `pcm` appsrc.
+fn connect_aac(pipeline: &gst::Pipeline) -> Result<()> {
+    let input = pipeline
+        .by_name("aac")
+        .context("AAC sink missing")?
+        .downcast::<gst_app::AppSink>()
+        .map_err(|_| anyhow!("AAC sink is not an appsink"))?;
+    let output = pipeline
+        .by_name("pcm")
+        .context("PCM source missing")?
+        .downcast::<gst_app::AppSrc>()
+        .map_err(|_| anyhow!("PCM source is not an appsrc"))?;
+    let decoder = std::sync::Mutex::new((lumacast_receiver::aac::AacLc::new(), (48_000u32, 2u16)));
+    input.set_callbacks(
+        gst_app::AppSinkCallbacks::builder()
+            .new_sample(move |sink| {
+                let sample = sink.pull_sample().map_err(|_| gst::FlowError::Eos)?;
+                let buffer = sample.buffer().ok_or(gst::FlowError::Error)?;
+                let map = buffer.map_readable().map_err(|_| gst::FlowError::Error)?;
+                let mut state = decoder.lock().unwrap_or_else(|e| e.into_inner());
+                let (rate, channels, samples) = match state.0.decode(map.as_slice()) {
+                    Ok(decoded) => decoded,
+                    Err(e) => {
+                        warn!(error = %e, "AAC sound skipped");
+                        return Ok(gst::FlowSuccess::Ok);
+                    }
+                };
+                if samples.is_empty() {
+                    return Ok(gst::FlowSuccess::Ok);
+                }
+                if state.1 != (rate, channels) {
+                    state.1 = (rate, channels);
+                    output.set_caps(Some(
+                        &gst::Caps::builder("audio/x-raw")
+                            .field("format", "S16LE")
+                            .field("layout", "interleaved")
+                            .field("rate", rate as i32)
+                            .field("channels", i32::from(channels))
+                            .build(),
+                    ));
+                }
+                let bytes: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
+                let _ = output.push_buffer(gst::Buffer::from_mut_slice(bytes));
+                Ok(gst::FlowSuccess::Ok)
+            })
+            .build(),
+    );
+    Ok(())
 }

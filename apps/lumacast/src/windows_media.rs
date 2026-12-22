@@ -1,9 +1,11 @@
-//! Windows: playback with Cisco's OpenH264 and WASAPI.
+//! Windows: LunaCast's own playback with Cisco's OpenH264 and WASAPI. Not used yet: phones and
+//! Win + K currently connect through Windows' own Miracast receiver, which decodes the stream
+//! itself and only hands frames to `frame_output`.
 //!
 //! RTP/MPEG-TS arrives on UDP and `lumacast_receiver::ts` splits it into H.264 and LPCM.
 //! Cisco's OpenH264 decodes the video (downloaded from Cisco, see `openh264_win`); frames are
-//! converted to RGBA for the shared Slint UI. Sound is LPCM (uncompressed, royalty-free) and
-//! plays through the default output device (WASAPI, shared mode). No Media Foundation, so this
+//! converted to RGBA for the shared Slint UI. Sound is LPCM (uncompressed) or AAC-LC (decoded in
+//! Rust, see `lumacast_receiver::aac`), played through the default output device (WASAPI). No Media Foundation, so this
 //! also works on Windows "N" editions.
 
 use std::net::UdpSocket;
@@ -17,7 +19,7 @@ use lumacast_receiver::ts::{lpcm_samples, Demuxer, StreamKind};
 use lumacast_receiver::{Config, MediaBackend, MediaSession};
 use slint::{Rgba8Pixel, SharedPixelBuffer};
 use tracing::{error, info, warn};
-use wfd_core::{AudioCodec, MediaParams};
+use wfd_core::MediaParams;
 use windows::Win32::Media::Audio::{
     eConsole, eRender, IAudioClient, IAudioRenderClient, IMMDeviceEnumerator, MMDeviceEnumerator,
     AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM, AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
@@ -71,7 +73,7 @@ impl MediaBackend for WindowsMedia {
     fn start(&self, cfg: &Config, params: &MediaParams) -> Result<Box<dyn MediaSession>> {
         let socket = bind_rtp(params.rtp_port)?;
         let (width, height) = params.video.map(|v| (u32::from(v.width), u32::from(v.height))).unwrap_or((1920, 1080));
-        let audio = cfg.audio.enabled && params.audio == Some(AudioCodec::Lpcm);
+        let audio = cfg.audio.enabled && params.audio.is_some();
         let stop = Arc::new(AtomicBool::new(false));
         let on_frame = self.on_frame.clone();
         let running = stop.clone();
@@ -111,6 +113,7 @@ fn play(socket: UdpSocket, width: u32, height: u32, audio: bool, on_frame: Frame
     let mut video = VideoDecoder::new(width, height)?;
     let mut sound: Option<AudioOut> = None;
     let mut sound_failed = !audio;
+    let mut aac = lumacast_receiver::aac::AacLc::new();
 
     let mut demux = Demuxer::new();
     let mut packet = vec![0u8; 65_536];
@@ -124,9 +127,26 @@ fn play(socket: UdpSocket, width: u32, height: u32, audio: bool, on_frame: Frame
                                 on_frame(rgba);
                             }
                         }
-                        StreamKind::Lpcm if !sound_failed => {
+                        StreamKind::Lpcm | StreamKind::Aac if !sound_failed => {
+                            let (rate, channels, samples) = if frame.kind == StreamKind::Aac {
+                                match aac.decode(&frame.data) {
+                                    Ok(decoded) => decoded,
+                                    Err(e) => {
+                                        warn!(error = format!("{e:#}"), "AAC sound skipped");
+                                        continue;
+                                    }
+                                }
+                            } else {
+                                (LPCM_RATE, LPCM_CHANNELS, lpcm_samples(&frame.data))
+                            };
+                            if samples.is_empty() {
+                                continue;
+                            }
+                            if sound.as_ref().is_some_and(|s| s.format != (rate, channels)) {
+                                sound = None;
+                            }
                             if sound.is_none() {
-                                match AudioOut::new() {
+                                match AudioOut::new(rate, channels) {
                                     Ok(a) => sound = Some(a),
                                     Err(e) => {
                                         warn!(error = format!("{e:#}"), "no sound");
@@ -136,7 +156,7 @@ fn play(socket: UdpSocket, width: u32, height: u32, audio: bool, on_frame: Frame
                                 }
                             }
                             if let Some(out) = &mut sound {
-                                if let Err(e) = out.play(&lpcm_samples(&frame.data)) {
+                                if let Err(e) = out.play(&samples) {
                                     warn!(error = format!("{e:#}"), "sound stopped");
                                     sound = None;
                                     sound_failed = true;
@@ -160,6 +180,7 @@ struct AudioOut {
     client: IAudioClient,
     render: IAudioRenderClient,
     buffer_frames: u32,
+    format: (u32, u16),
 }
 
 impl Drop for AudioOut {
@@ -170,18 +191,18 @@ impl Drop for AudioOut {
 }
 
 impl AudioOut {
-    fn new() -> Result<Self> {
+    fn new(rate: u32, channels: u16) -> Result<Self> {
         // SAFETY: opening and configuring the default audio output.
         unsafe {
             let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
             let device = devices.GetDefaultAudioEndpoint(eRender, eConsole).context("no audio output")?;
             let client: IAudioClient = device.Activate(CLSCTX_ALL, None)?;
-            let block_align = LPCM_CHANNELS * 2;
+            let block_align = channels * 2;
             let format = WAVEFORMATEX {
                 wFormatTag: WAVE_FORMAT_PCM,
-                nChannels: LPCM_CHANNELS,
-                nSamplesPerSec: LPCM_RATE,
-                nAvgBytesPerSec: LPCM_RATE * u32::from(block_align),
+                nChannels: channels,
+                nSamplesPerSec: rate,
+                nAvgBytesPerSec: rate * u32::from(block_align),
                 nBlockAlign: block_align,
                 wBitsPerSample: 16,
                 cbSize: 0,
@@ -198,22 +219,23 @@ impl AudioOut {
             let buffer_frames = client.GetBufferSize()?;
             let render: IAudioRenderClient = client.GetService()?;
             client.Start()?;
-            info!(rate = LPCM_RATE, channels = LPCM_CHANNELS, "LPCM audio output ready");
-            Ok(Self { client, render, buffer_frames })
+            info!(rate, channels, "audio output ready");
+            Ok(Self { client, render, buffer_frames, format: (rate, channels) })
         }
     }
 
     /// Writes interleaved 16-bit samples. When the device buffer is full (the source runs
     /// ahead), the rest is dropped instead of letting the delay grow.
     fn play(&mut self, samples: &[i16]) -> Result<()> {
-        let frames_in = samples.len() / usize::from(LPCM_CHANNELS);
+        let channels = usize::from(self.format.1);
+        let frames_in = samples.len() / channels;
         // SAFETY: the render buffer is released with the number of frames written.
         unsafe {
             let padding = self.client.GetCurrentPadding().unwrap_or(self.buffer_frames);
             let frames = frames_in.min(self.buffer_frames.saturating_sub(padding) as usize);
             if frames > 0 {
                 let dst = self.render.GetBuffer(frames as u32)?;
-                std::ptr::copy_nonoverlapping(samples.as_ptr() as *const u8, dst, frames * usize::from(LPCM_CHANNELS) * 2);
+                std::ptr::copy_nonoverlapping(samples.as_ptr() as *const u8, dst, frames * channels * 2);
                 self.render.ReleaseBuffer(frames as u32, 0)?;
             }
         }

@@ -27,13 +27,15 @@ pub struct SinkConfig {
     pub rtp_port: u16,
     pub video: VideoLimits,
     pub audio: bool,
+    /// Also offer AAC-LC sound (48 kHz stereo) next to the mandatory LPCM.
+    pub aac: bool,
     /// Offer the UIBC back-channel (keyboard/mouse from the receiver to the source).
     pub uibc: bool,
 }
 
 impl Default for SinkConfig {
     fn default() -> Self {
-        Self { rtp_port: 1028, video: VideoLimits::default(), audio: true, uibc: true }
+        Self { rtp_port: 1028, video: VideoLimits::default(), audio: true, aac: false, uibc: true }
     }
 }
 
@@ -292,6 +294,9 @@ impl WfdSink {
     fn capability(&self, name: &str) -> String {
         match name {
             "wfd_video_formats" => video::sink_video_formats(&self.cfg.video),
+            // LPCM 48 kHz stereo is mandatory. AAC-LC (48 kHz stereo) only when the media
+            // backend can play it; HE-AAC and other AAC profiles are never offered.
+            "wfd_audio_codecs" if self.cfg.audio && self.cfg.aac => "AAC 00000001 00, LPCM 00000002 00".into(),
             "wfd_audio_codecs" if self.cfg.audio => "LPCM 00000002 00".into(),
             "wfd_client_rtp_ports" => format!("RTP/AVP/UDP;unicast {} 0 mode=play", self.cfg.rtp_port),
             "wfd_uibc_capability" if self.cfg.uibc => {
