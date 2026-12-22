@@ -279,7 +279,7 @@ impl Phones {
             Phones::Ready => "Phones & Win + K can cast".into(),
             Phones::Starting | Phones::SettingUp => "Phones & Win + K: starting…".into(),
             Phones::Off => "Phones & Win + K: off".into(),
-            Phones::NeedsSetup => "Phones & Win + K: set up once in Settings".into(),
+            Phones::NeedsSetup => "Phones & Win + K: switch on once in the settings panel".into(),
             Phones::Unavailable(_) => "Phones & Win + K: not available".into(),
         }
     }
