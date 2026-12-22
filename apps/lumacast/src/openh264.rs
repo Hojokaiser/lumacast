@@ -1,10 +1,10 @@
 //! H.264 decoding with Cisco's OpenH264, loaded at run time (Linux and Windows).
 //!
 //! Cisco pays the H.264 patent fees for its OpenH264 binary, but only for copies that users
-//! download from Cisco themselves. So LunaCast doesn't ship it.
+//! download from Cisco themselves. So LumaCast doesn't ship it.
 //! * Linux: Flatpak installs it as an extension; the AppImage fetches it on its first start
 //!   (packaging/appimage/AppRun) and passes the path in `LUMACAST_OPENH264`.
-//! * Windows: on the first start LunaCast fetches
+//! * Windows: on the first start LumaCast fetches
 //! `openh264-2.5.1-win64.dll.bz2` from ciscobinary.openh264.org, checks its SHA-256, and keeps
 //! the DLL in `%LOCALAPPDATA%\Lumacast\openh264`. Plain HTTP is enough because of the checksum,
 //! and it also works on Windows 7, whose built-in TLS is too old for many servers.
@@ -91,7 +91,7 @@ fn http_get(host: &str, path: &str) -> Result<Vec<u8>> {
     let addr = (host, 80).to_socket_addrs()?.next().ok_or_else(|| anyhow!("{host} not found"))?;
     let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(15))?;
     stream.set_read_timeout(Some(Duration::from_secs(30)))?;
-    write!(stream, "GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: LunaCast\r\nConnection: close\r\n\r\n")?;
+    write!(stream, "GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: LumaCast\r\nConnection: close\r\n\r\n")?;
     let mut response = Vec::new();
     stream.take(16 * 1024 * 1024).read_to_end(&mut response)?;
     let end = response.windows(4).position(|w| w == b"\r\n\r\n").ok_or_else(|| anyhow!("bad HTTP reply"))?;
@@ -124,7 +124,7 @@ fn dechunk(mut data: &[u8]) -> Result<Vec<u8>> {
 
 // ---------------------------------------------------------------- loading the library
 
-/// Cisco's library, loaded at run time (never linked: LunaCast must run without it).
+/// Cisco's library, loaded at run time (never linked: LumaCast must run without it).
 struct Library(*mut c_void);
 
 impl Library {
@@ -136,7 +136,7 @@ impl Library {
         if !path.exists() {
             // Maybe the first start was offline: try once more now.
             ensure_installed().context(
-                "Cisco's OpenH264 video decoder is missing; connect to the internet and start LunaCast again",
+                "Cisco's OpenH264 video decoder is missing; connect to the internet and start LumaCast again",
             )?;
         }
         // SAFETY: loading a DLL by full path.
@@ -165,8 +165,8 @@ impl Library {
             );
         }
         bail!(
-            "The H.264 video decoder from Cisco (OpenH264) is missing. LunaCast downloads it when it \
-             starts; connect to the internet and start LunaCast again"
+            "The H.264 video decoder from Cisco (OpenH264) is missing. LumaCast downloads it when it \
+             starts; connect to the internet and start LumaCast again"
         )
     }
 
@@ -250,7 +250,7 @@ unsafe impl Send for VideoDecoder {}
 impl VideoDecoder {
     pub fn new(width: u32, height: u32) -> Result<Self> {
         let lib = Library::open_openh264()?;
-        // SAFETY: Cisco's library (checked by SHA-256 when LunaCast downloaded it); the two
+        // SAFETY: Cisco's library (checked by SHA-256 when LumaCast downloaded it); the two
         // exported C functions have the signatures fixed by codec_api.h.
         unsafe {
             let create: CreateFn = std::mem::transmute(lib.symbol(c"WelsCreateDecoder")?);

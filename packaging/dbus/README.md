@@ -1,6 +1,6 @@
 # Host setup for Wi-Fi discovery
 
-Windows only lists a receiver that answers Wi-Fi P2P discovery. Lumacast does that by
+Windows only lists a receiver that answers Wi-Fi P2P discovery. LumaCast does that by
 configuring the **host's** wpa_supplicant over the system D-Bus, so the host needs three things.
 
 1. **wpa_supplicant with D-Bus and P2P.** It must run with `-u`. Debian, Ubuntu,
@@ -24,5 +24,5 @@ configuring the **host's** wpa_supplicant over the system D-Bus, so the host nee
    # or: sudo firewall-cmd --permanent --add-port={7250/tcp,1028/udp,5353/udp} && sudo firewall-cmd --reload
    ```
 
-If D-Bus access fails, Lumacast logs `Wi-Fi P2P advertising unavailable` and keeps
+If D-Bus access fails, LumaCast logs `Wi-Fi P2P advertising unavailable` and keeps
 running and shows "Phones & Win + K" as needing setup; PCs on your network can still cast.

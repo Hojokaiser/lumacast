@@ -15,7 +15,7 @@
   <Identity Name="@IDENTITY_NAME@" Publisher="@PUBLISHER@" Version="@VERSION@" ProcessorArchitecture="x64" />
 
   <Properties>
-    <DisplayName>LunaCast</DisplayName>
+    <DisplayName>LumaCast</DisplayName>
     <PublisherDisplayName>@PUBLISHER_DISPLAY_NAME@</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
     <Description>Miracast receiver: cast from Windows (Win + K), Linux and Android without leaving your Wi-Fi.</Description>
@@ -32,7 +32,7 @@
   <Applications>
     <Application Id="Lumacast" Executable="lumacast.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
-        DisplayName="LunaCast"
+        DisplayName="LumaCast"
         Description="Miracast receiver"
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"

@@ -18,11 +18,11 @@ adb install -r lumacast-<version>.apk
 
 ## Start the helper without a PC (Android 11 and newer)
 
-In LunaCast, open Settings and switch on **Phones & Win + K**. LunaCast opens the right Settings page and
+In LumaCast, open Settings and switch on **Phones & Win + K**. LumaCast opens the right Settings page and
 says what is missing: developer mode, then Wireless debugging. Choose **Pair device with pairing code** and
-type the code into LunaCast's notification. LunaCast then starts the helper through the device's own adb
+type the code into LumaCast's notification. LumaCast then starts the helper through the device's own adb
 server (`src/self_adb.rs`, 127.0.0.1 only). Later it only needs Wireless debugging switched on.
-TVs can't show the notification: there LunaCast uses USB or Network debugging (port 5555) if the TV offers it.
+TVs can't show the notification: there LumaCast uses USB or Network debugging (port 5555) if the TV offers it.
 Android 11 and 12 can start the helper, but usually don't let it announce a receiver.
 
 ## Appear in Win + K
@@ -32,12 +32,12 @@ with Wi-Fi Display data and the Miracast-over-Infrastructure extension ([MS-MICE
 After you pick the TV, Windows connects to the TV's IP address over the network, Wi-Fi or Ethernet.
 
 A normal Android app isn't allowed to add that data. The adb shell user is, on Android 13 and newer.
-So Lumacast ships a small helper (`android/helper/Helper.java`, inside the APK) that runs with
+So LumaCast ships a small helper (`android/helper/Helper.java`, inside the APK) that runs with
 adb-shell rights, without root:
 
 1. On the TV: Settings > Device Preferences > About > tap **Build** 7 times, then Developer options >
    switch on **Network debugging** (or **Wireless debugging**).
-2. Open Lumacast on the TV.
+2. Open LumaCast on the TV.
 3. On a PC: `start-helper.cmd <tv-ip>` (Windows) or `./start-helper.sh <tv-ip>` (Linux/macOS).
    Accept "Allow network debugging" on the TV the first time.
 4. The TV shows **Visible in Win + K**. Press Win + K on the PC and pick the TV.

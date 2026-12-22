@@ -1,10 +1,10 @@
-# Developing LunaCast
+# Developing LumaCast
 
 A modern, open Miracast receiver for Linux (x86_64 and aarch64), Windows (x86_64) and Android TV.
 It works like Windows 11 Wireless Display, but **the receiver stays on your Wi-Fi**,
 has a proper settings UI, and lets you control the PC with the receiver's keyboard and mouse.
 
-> The app is called LunaCast. The code, crates and app ID still use its first name, Lumacast.
+> The app is called LumaCast (lumen + cast). The code, crates and app ID spell it in lowercase, `lumacast` (app ID `io.github.lumacast.Lumacast`).
 
 ## How it stays connected to Wi-Fi
 
@@ -82,7 +82,7 @@ flatpak run io.github.lumacast.Lumacast
 - **Config:** `~/.var/app/io.github.lumacast.Lumacast/config/lumacast/lumacast.toml`, created on first run.
 - **PCs on your network** (GNOME Network Displays, Win+K over the network) cast with no setup.
 - **Phones and Win+K** need Wi-Fi Direct, which only root may configure on Linux (NetworkManager has no API
-  for a receiver waiting for a phone). Turn on **Settings → Receiver → Phones & Win + K**: Lumacast
+  for a receiver waiting for a phone). Turn on **Settings → Receiver → Phones & Win + K**: LumaCast
   asks for the admin password once (polkit, via `flatpak-spawn --host pkexec`) and installs a D-Bus
   policy for your user at `/etc/dbus-1/system.d/io.github.lumacast.Lumacast.conf`. Terminal
   alternative: `flatpak run io.github.lumacast.Lumacast enable-phones`
@@ -114,7 +114,7 @@ Windows ships as an MSIX package through the Microsoft Store, which signs it.
 - **Win + K on other PCs: not possible.** Tested on Windows 11 with `examples/p2p_probe.rs`: Windows aborts any app's
   Wi-Fi Direct advertisement that carries the Wi-Fi Display or WSC IE (it keeps those for its own receiver).
   The app shows this on the Win + K chip. GNOME Network Displays still finds the PC through mDNS.
-  The code still tries: Lumacast adds the Miracast data to the PC's Wi-Fi Direct advertisement
+  The code still tries: LumaCast adds the Miracast data to the PC's Wi-Fi Direct advertisement
   (`WiFiDirectAdvertisementPublisher`, `wiFiControl` capability). The PC stays on its Wi-Fi or Ethernet;
   Wi-Fi must be switched on. Windows shows the PC's computer name in Wi-Fi Direct; apps can't change it.
 - **Conflicts:** turn off Windows' own "Projecting to this PC" (Settings > System), which uses
@@ -135,7 +135,7 @@ Windows ships as an MSIX package through the Microsoft Store, which signs it.
 - [ ] Phone layout: touch, portrait and landscape (the manifest is landscape-only for TV today)
 - [ ] In-app guide for the one-time helper start (Android 11+), written for non-technical users
 - [ ] Privacy policy, Data safety form, TV quality review (banner, D-pad, no touch required)
-- [ ] Final app name and application ID (Lumacast and `io.github.lumacast.Lumacast` are working names)
+- [ ] Final app name and application ID (LumaCast and `io.github.lumacast.Lumacast` are working names)
 
 **Microsoft Store:** MSIX with Partner Center identity (see Windows). **Flathub:** Flatpak manifest review.
 
@@ -154,7 +154,7 @@ What works without root depends on the device: Android 11+ with the helper can b
   - Wi-Fi Display IE without the HDCP bit
 - Wi-Fi P2P advertising over wpa_supplicant D-Bus: `listen` mode (probe responses, extended listen) or `group` mode (also beacons)
 - Linux, phones (classic Miracast): a phone's Wi-Fi Direct request (wpa_supplicant signal) is answered by
-  NetworkManager, which forms the group and sets up addresses; Lumacast then pulls RTSP from the phone
+  NetworkManager, which forms the group and sets up addresses; LumaCast then pulls RTSP from the phone
   (`p2p_phones.rs`). Needs NetworkManager, a Wi-Fi adapter with P2P and the one-time "Phones & Win + K"
   setup (`linux_setup.rs`). The Wi-Fi interface is found automatically. Tested with a Samsung Galaxy A24.
 - UIBC negotiation and connection; Generic and HID packet encoders
@@ -168,7 +168,7 @@ What works without root depends on the device: Android 11+ with the helper can b
 - Recovers from wpa_supplicant restarts and group loss.
 - Follows the spec's timers and teardown rules.
 
-- The Lumacast app with the shared TV UI:
+- The LumaCast app with the shared TV UI:
   - Ready, Connecting, Casting and Settings screens, driven by the remote.
   - In-window video on Linux, tested end to end with `fake_source`.
   - Android TV APK with MediaCodec video and AAudio sound.

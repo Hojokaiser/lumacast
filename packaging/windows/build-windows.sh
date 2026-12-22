@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cross-builds the Lumacast Windows app (x86_64) from Linux and lays out the MSIX contents.
+# Cross-builds the LumaCast Windows app (x86_64) from Linux and lays out the MSIX contents.
 #
 #   packaging/windows/build-windows.sh
 #

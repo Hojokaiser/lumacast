@@ -1,33 +1,33 @@
-# LunaCast
+# LumaCast
 
 **Turn your Linux PC into a wireless screen for your phone or Windows PC.**
 
-LunaCast is a free, open Miracast receiver. Cast to it with what your phone or PC already has
+LumaCast is a free, open Miracast receiver. Cast to it with what your phone or PC already has
 (Smart View, Cast or Screen mirroring, Win + K, GNOME Network Displays): no app is needed on
 the sending side, and your PC stays on your network while you cast.
 
 <!-- Demo video goes here (about 20 seconds of a phone appearing on the PC). -->
 
 <p align="center">
-  <img src="docs/screenshots/lunacast.png" alt="LunaCast on one page: the name to choose on your device, how to cast from Windows, Android and Linux, and the settings panel" width="820">
+  <img src="docs/screenshots/lumacast.png" alt="LumaCast on one page: the name to choose on your device, how to cast from Windows, Android and Linux, and the settings panel" width="820">
 </p>
 
 <p align="center">
-  <a href="https://github.com/Hojokaiser/lunacast/releases/latest"><b>⬇ Download the latest LunaCast</b></a>
+  <a href="https://github.com/Hojokaiser/lumacast/releases/latest"><b>⬇ Download the latest LumaCast</b></a>
   &nbsp;·&nbsp; Linux (AppImage or Flatpak) and Windows 10/11 &nbsp;·&nbsp;
   <a href="INSTALL.txt">How to install</a>
 </p>
 
 ## How to cast
 
-1. Start LunaCast on the PC. It shows the name to look for, for example "LunaCast".
+1. Start LumaCast on the PC. It shows the name to look for, for example "LumaCast".
 2. On your device, choose that name:
    - **Windows:** press **Win + K**.
    - **Android:** Cast, Smart View or Screen mirroring in the quick settings.
    - **Linux:** GNOME Network Displays.
-3. Your screen appears on the PC. The button at the bottom right of LunaCast switches full screen on or off.
+3. Your screen appears on the PC. The button at the bottom right of LumaCast switches full screen on or off.
 
-Phones and Win + K need a Wi-Fi adapter with Wi-Fi Direct on the LunaCast PC. GNOME Network
+Phones and Win + K need a Wi-Fi adapter with Wi-Fi Direct on the LumaCast PC. GNOME Network
 Displays also works over your normal network (LAN).
 
 ## Status: preview
@@ -44,8 +44,8 @@ Protected video (HDCP, used by many streaming services) is not supported and sho
 
 > [!WARNING]
 > **The Android app doesn't work as a receiver, and there's nothing to buy to fix it.**
-> LunaCast is free. Android only lets an app receive Miracast from phones or Win + K if the
-> app is certified (signed) by the TV's maker, or the device is rooted. LunaCast can't get that
+> LumaCast is free. Android only lets an app receive Miracast from phones or Win + K if the
+> app is certified (signed) by the TV's maker, or the device is rooted. LumaCast can't get that
 > certification, so the Android app (`lumacast-2026.12.16.10.01-android-does-not-work.apk`) is only included for people
 > who want to experiment. Android development has stopped.
 >
@@ -67,7 +67,7 @@ Protected video (HDCP, used by many streaming services) is not supported and sho
 - Up to 1080p60 H.264 video with LPCM or AAC-LC sound
 - Choose the name that other devices see (the pencil next to the name)
 - Shows your Wi-Fi and LAN hardware, and only offers the Wi-Fi settings it supports
-- Works with a keyboard, a mouse or a TV remote, and while a PC casts, the keyboard and mouse can control that PC (Ctrl + Alt + Esc brings back LunaCast's controls; not yet tested with a real Windows PC)
+- Works with a keyboard, a mouse or a TV remote, and while a PC casts, the keyboard and mouse can control that PC (Ctrl + Alt + Esc brings back LumaCast's controls; not yet tested with a real Windows PC)
 
 ## Install
 
@@ -85,41 +85,41 @@ On Linux there are two choices:
 | | Codec | Decoded by |
 |---|---|---|
 | **Video** | H.264 | **Cisco's OpenH264** |
-| **Sound** | LPCM, 48 kHz stereo (required by Miracast) | LunaCast itself |
-| **Sound** | AAC-LC, 48 kHz stereo | LunaCast itself, with [Symphonia](https://github.com/pdeljanov/Symphonia)'s LC-only decoder |
+| **Sound** | LPCM, 48 kHz stereo (required by Miracast) | LumaCast itself |
+| **Sound** | AAC-LC, 48 kHz stereo | LumaCast itself, with [Symphonia](https://github.com/pdeljanov/Symphonia)'s LC-only decoder |
 
-That's on Linux, and on Windows with the experimental "LunaCast's own receiver" switched on.
-LunaCast plays the stream itself, with no GStreamer or FFmpeg. **On Windows by default**, phones
+That's on Linux, and on Windows with the experimental "LumaCast's own receiver" switched on.
+LumaCast plays the stream itself, with no GStreamer or FFmpeg. **On Windows by default**, phones
 and Win + K connect through Windows' own Miracast receiver, which decodes the stream with
-Microsoft's licensed decoders, and LunaCast shows the picture.
+Microsoft's licensed decoders, and LumaCast shows the picture.
 
 OpenH264 is fetched from Cisco once (about 0.5 MB): by Flatpak while installing, or by the AppImage
 on its first start, so the PC needs internet once. Cisco pays the H.264 patent
-fees for that copy, so LunaCast stays free for everyone and nobody has to pay anything. LunaCast
+fees for that copy, so LumaCast stays free for everyone and nobody has to pay anything. LumaCast
 carries no H.264 or H.265 decoder of its own. For sound, LPCM is uncompressed, and the patents on
 AAC-LC have expired. HE-AAC and later AAC profiles, AC-3 and H.265 are optional in Miracast, and
-LunaCast doesn't offer them. [More about this](packaging/openh264/README.md).
+LumaCast doesn't offer them. [More about this](packaging/openh264/README.md).
 
 To let phones and Win + K find the PC, open the settings panel (the tab on the right edge) and switch on **Phones & Win + K**.
-LunaCast asks for the administrator password once and adds a D-Bus policy that lets your
+LumaCast asks for the administrator password once and adds a D-Bus policy that lets your
 user set up Wi-Fi Direct. Switching the setting off removes it.
 [What it changes](packaging/dbus/README.md).
 
 ## How it was made
 
-LunaCast is built by one person with a lot of help from an AI (Claude). Everything marked
+LumaCast is built by one person with a lot of help from an AI (Claude). Everything marked
 "tested" above was tried on real devices; things marked experimental or untested haven't been
-yet. Bug reports are very welcome in [Issues](https://github.com/Hojokaiser/lunacast/issues).
+yet. Bug reports are very welcome in [Issues](https://github.com/Hojokaiser/lumacast/issues).
 
 ## Privacy
 
-LunaCast has no accounts, ads or tracking, and sends nothing to the developer.
+LumaCast has no accounts, ads or tracking, and sends nothing to the developer.
 See [PRIVACY.md](PRIVACY.md).
 
 ## Build it yourself
 
-See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). The code and app ID still use the app's first
-name, Lumacast.
+See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). The code, crates and app ID spell the name
+in lowercase: `lumacast`, app ID `io.github.lumacast.Lumacast`.
 
 ## Credits
 
@@ -138,4 +138,4 @@ The interface is made with Slint, used under its Royalty-free License:
 
 [![Made with Slint](https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-light.svg)](https://slint.dev)
 
-Miracast is a trademark of Wi-Fi Alliance. LunaCast is not certified by or affiliated with Wi-Fi Alliance.
+Miracast is a trademark of Wi-Fi Alliance. LumaCast is not certified by or affiliated with Wi-Fi Alliance.

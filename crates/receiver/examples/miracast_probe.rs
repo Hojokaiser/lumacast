@@ -38,8 +38,8 @@ fn main() -> windows::core::Result<()> {
         settings.ModelName()?,
         settings.AuthorizationMethod()?
     );
-    settings.SetFriendlyName(&HSTRING::from("Lumacast"))?;
-    settings.SetModelName(&HSTRING::from("Lumacast"))?;
+    settings.SetFriendlyName(&HSTRING::from("LumaCast"))?;
+    settings.SetModelName(&HSTRING::from("LumaCast"))?;
     settings.SetAuthorizationMethod(MiracastReceiverAuthorizationMethod::None)?;
     let applied = receiver.DisconnectAllAndApplySettings(&settings)?;
     println!("apply settings: {:?} {:?}", applied.Status()?, applied.ExtendedError().map(|e| e.message()));
@@ -84,7 +84,7 @@ fn main() -> windows::core::Result<()> {
     println!("session start: {:?} {:?}", started.Status()?, started.ExtendedError().map(|e| e.message()));
     let status = receiver.GetStatus()?;
     println!("status now: listening={:?} wifi={:?}", status.ListeningStatus()?, status.WiFiStatus()?);
-    println!("cast from your phone to \"Lumacast\" now; waiting {seconds} s");
+    println!("cast from your phone to \"LumaCast\" now; waiting {seconds} s");
     std::thread::sleep(Duration::from_secs(seconds));
     session.Close()?;
     Ok(())

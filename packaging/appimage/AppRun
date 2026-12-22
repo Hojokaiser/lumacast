@@ -1,6 +1,6 @@
 #!/bin/sh
-# LunaCast AppImage: runs the bundled programs with the bundled libraries (glibc included),
-# so nothing on the host is needed. The loader is called directly, so programs LunaCast
+# LumaCast AppImage: runs the bundled programs with the bundled libraries (glibc included),
+# so nothing on the host is needed. The loader is called directly, so programs LumaCast
 # starts (the admin password prompt) use the host's own libraries.
 # The AppImage runtime sets APPDIR.
 here="${APPDIR:-$(dirname "$(readlink -f "$0")")}"
@@ -21,18 +21,18 @@ if [ ! -f "$oh/libopenh264.so.7" ]; then
     fetch() {
         if command -v curl >/dev/null 2>&1; then curl -fsSL --max-time 120 -o "$1" "$url"
         elif command -v wget >/dev/null 2>&1; then wget -q -T 120 -O "$1" "$url"
-        else echo "LunaCast: install curl or wget, then start LunaCast again." >&2; return 1
+        else echo "LumaCast: install curl or wget, then start LumaCast again." >&2; return 1
         fi
     }
     mkdir -p "$oh" && tmp=$(mktemp -d "$oh/.download.XXXXXX") && {
-        echo "LunaCast: downloading Cisco's OpenH264 video decoder from ciscobinary.openh264.org" >&2
+        echo "LumaCast: downloading Cisco's OpenH264 video decoder from ciscobinary.openh264.org" >&2
         if fetch "$tmp/$name" &&
             echo "$sum  $tmp/$name" | sha256sum -c - >/dev/null 2>&1 &&
             run bzip2 -dc "$tmp/$name" > "$tmp/lib"; then
             chmod 644 "$tmp/lib" && mv "$tmp/lib" "$oh/libopenh264.so.7"
             echo "Video is licensed by Cisco: OpenH264 Video Codec provided by Cisco Systems, Inc." > "$oh/NOTICE"
         else
-            echo "LunaCast: could not download OpenH264; video needs it. Start LunaCast again when online." >&2
+            echo "LumaCast: could not download OpenH264; video needs it. Start LumaCast again when online." >&2
         fi
         rm -rf "$tmp"
     }

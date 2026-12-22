@@ -1,6 +1,6 @@
 //! Keyboard and mouse from the receiver to the casting PC (UIBC).
 //!
-//! The app reports what the user does in LunaCast's window ([`send`]); the engine, while a UIBC
+//! The app reports what the user does in LumaCast's window ([`send`]); the engine, while a UIBC
 //! connection is open, turns it into UIBC packets for that source ([`Encoder`]). The pointer
 //! travels as Generic absolute positions (so it lands where the user points, also in a window);
 //! keys and the other mouse buttons travel as HID reports when the source accepts them,
@@ -11,7 +11,7 @@ use std::sync::Mutex;
 use tokio::sync::mpsc::UnboundedSender;
 use uibc::{GenericEvent, HidType, HidUsage, KeyboardState};
 
-/// Something the user did in LunaCast's window while it shows a cast.
+/// Something the user did in LumaCast's window while it shows a cast.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum InputEvent {
     /// A key, as a USB HID usage (keyboard page 0x07, 0xE0–0xE7 are modifiers), with the ASCII
@@ -150,7 +150,7 @@ impl Encoder {
     }
 }
 
-/// USB HID keyboard usage for a character or a named key as LunaCast's window reports it
+/// USB HID keyboard usage for a character or a named key as LumaCast's window reports it
 /// (Slint's key text: a character, or a private-use code point for special keys), and the
 /// ASCII code it types. Letters are case-free: Shift travels as its own key.
 pub fn key_usage(text: &str) -> Option<(u8, Option<u8>)> {

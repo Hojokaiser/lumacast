@@ -1,4 +1,4 @@
-//! LunaCast's own playback, on Linux and Windows: no GStreamer, no Media Foundation.
+//! LumaCast's own playback, on Linux and Windows: no GStreamer, no Media Foundation.
 //!
 //! RTP/MPEG-TS arrives on UDP, `lumacast_receiver::reorder` puts the packets in order (the
 //! latency setting), and `lumacast_receiver::ts` splits them into H.264 and sound. Cisco's
@@ -27,7 +27,7 @@ use wfd_core::MediaParams;
 use crate::app::FrameSink;
 use crate::openh264::VideoDecoder;
 
-/// Wi-Fi Display LPCM as LunaCast asks for it: 48 kHz, 2 channels, 16-bit.
+/// Wi-Fi Display LPCM as LumaCast asks for it: 48 kHz, 2 channels, 16-bit.
 const LPCM_RATE: u32 = 48_000;
 const LPCM_CHANNELS: u16 = 2;
 
@@ -296,7 +296,7 @@ impl AudioOut {
 
 // ---------------------------------------------------------------- sound: Linux (PulseAudio / PipeWire)
 
-/// `libpulse-simple`, loaded at run time (PipeWire provides the same interface), so LunaCast
+/// `libpulse-simple`, loaded at run time (PipeWire provides the same interface), so LumaCast
 /// still starts on a PC without it, just without sound.
 #[cfg(not(windows))]
 struct AudioOut {
@@ -385,7 +385,7 @@ impl AudioOut {
         let stream = unsafe {
             (api.new)(
                 std::ptr::null(),
-                c"LunaCast".as_ptr(),
+                c"LumaCast".as_ptr(),
                 1, // PA_STREAM_PLAYBACK
                 std::ptr::null(),
                 c"Miracast sound".as_ptr(),

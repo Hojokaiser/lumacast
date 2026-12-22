@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Makes the Lumacast Android TV app appear in Win+K. Run once after each TV restart:
+# Makes the LumaCast Android TV app appear in Win+K. Run once after each TV restart:
 #   ./start-helper.sh 192.168.1.60
 # Needs "Network debugging" on in the TV's Developer options, the app installed and opened, and adb.
 set -euo pipefail

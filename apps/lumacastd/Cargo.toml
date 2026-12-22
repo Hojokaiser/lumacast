@@ -1,6 +1,6 @@
 [package]
 name = "lumacastd"
-description = "Lumacast Miracast receiver, headless (video opens in a GStreamer window)"
+description = "LumaCast Miracast receiver, headless (video opens in a GStreamer window)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

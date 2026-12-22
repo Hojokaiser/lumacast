@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=LunaCast
+Name=LumaCast
 GenericName=Miracast Receiver
 Comment=Show a phone or PC screen on this computer
 Exec=lumacast

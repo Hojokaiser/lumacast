@@ -27,7 +27,7 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Lumacast Win+K discovery helper.
+ * LumaCast Win+K discovery helper.
  *
  * Windows lists a Miracast receiver only when the receiver's Wi-Fi Direct probe responses
  * carry a Wi-Fi Display IE and, for Miracast over Infrastructure, the MICE WSC vendor
@@ -38,7 +38,7 @@ import java.util.List;
  *   adb shell 'CLASSPATH=$(pm path io.github.lumacast.Lumacast | cut -d: -f2) \
  *       app_process / io.github.lumacast.Helper' &
  *
- * It connects to the Lumacast app on 127.0.0.1:7251, receives the receiver name and the
+ * It connects to the LumaCast app on 127.0.0.1:7251, receives the receiver name and the
  * information elements (built and tested in Rust), publishes them, keeps the Wi-Fi Direct
  * radio listening, and reports success or the reason for failure back to the app.
  * Windows streams over the LAN (Wi-Fi or Ethernet). Phones (classic Miracast) find the same

@@ -1,6 +1,6 @@
 [package]
 name = "lumacast-receiver"
-description = "Lumacast receiver engine: MICE listener, WFD session, discovery and media hand-off, with status events for a UI"
+description = "LumaCast receiver engine: MICE listener, WFD session, discovery and media hand-off, with status events for a UI"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

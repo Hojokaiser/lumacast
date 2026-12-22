@@ -23,9 +23,9 @@ finish-args:
   # for wpa_supplicant (see crates/receiver/src/linux_setup.rs). Only used when the user turns it on.
   - --talk-name=org.freedesktop.Flatpak
 
-# Video: H.264 is decoded by Cisco's OpenH264, which LunaCast loads at run time. Flatpak downloads
+# Video: H.264 is decoded by Cisco's OpenH264, which LumaCast loads at run time. Flatpak downloads
 # it from Cisco while installing (the org.freedesktop.Platform.openh264 extension), so Cisco's
-# patent license covers it. Sound: LPCM and AAC-LC are decoded by LunaCast itself (Rust) and
+# patent license covers it. Sound: LPCM and AAC-LC are decoded by LumaCast itself (Rust) and
 # played through PulseAudio/PipeWire. No GStreamer or FFmpeg is used.
 add-extensions:
   org.freedesktop.Platform.openh264:

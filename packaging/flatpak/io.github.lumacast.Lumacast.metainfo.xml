@@ -1,21 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
   <id>io.github.lumacast.Lumacast</id>
-  <name>LunaCast</name>
+  <name>LumaCast</name>
   <summary>Miracast receiver that stays on your Wi-Fi</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT OR Apache-2.0</project_license>
   <developer id="io.github.lumacast">
-    <name>LunaCast contributors</name>
+    <name>LumaCast contributors</name>
   </developer>
 
   <description>
     <p>
-      LunaCast turns this computer into a wireless display. Cast to it from an Android phone,
+      LumaCast turns this computer into a wireless display. Cast to it from an Android phone,
       from Windows with Win + K, or from GNOME Network Displays. The sending device needs no extra app.
     </p>
     <p>
-      This computer stays on its network while you cast. LunaCast can be used with a keyboard,
+      This computer stays on its network while you cast. LumaCast can be used with a keyboard,
       a mouse or a TV remote.
     </p>
     <ul>
@@ -29,9 +29,9 @@
     </p>
   </description>
 
-  <url type="homepage">https://github.com/Hojokaiser/lunacast</url>
-  <url type="bugtracker">https://github.com/Hojokaiser/lunacast/issues</url>
-  <url type="vcs-browser">https://github.com/Hojokaiser/lunacast</url>
+  <url type="homepage">https://github.com/Hojokaiser/lumacast</url>
+  <url type="bugtracker">https://github.com/Hojokaiser/lumacast/issues</url>
+  <url type="vcs-browser">https://github.com/Hojokaiser/lumacast</url>
 
   <launchable type="desktop-id">io.github.lumacast.Lumacast.desktop</launchable>
   <provides>
@@ -52,7 +52,7 @@
   </requires>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="2026.12.22.17.11" date="2026-12-22"/>
+    <release version="2026.12.22.19.49" date="2026-12-22"/>
     <release version="0.1.2" date="2026-12-12"/>
     <release version="0.1.1" date="2026-12-10">
       <description>

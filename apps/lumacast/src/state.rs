@@ -989,7 +989,7 @@ impl UiState {
         ];
         if self.platform == Platform::Windows {
             rows.push(
-                Row::new(RowId::OwnReceiver, RowKind::Toggle, "LunaCast's own receiver")
+                Row::new(RowId::OwnReceiver, RowKind::Toggle, "LumaCast's own receiver")
                     .hint("Experimental. Off: Windows' receiver")
                     .on(cfg.receiver.windows_own),
             );
@@ -1246,7 +1246,7 @@ impl UiState {
         let device = self.device_word();
         let text = match self.win_k.as_ref()? {
             WinK::Visible => format!("Windows PCs nearby list this {device} in Win + K. Casting then runs over your network (Wi-Fi or Ethernet), so the PC stays on its Wi-Fi."),
-            WinK::Starting if !windows => "Follow the steps on screen. If Android asks for a pairing code, open Wireless debugging > Pair device with pairing code and type the code into LunaCast's notification.".into(),
+            WinK::Starting if !windows => "Follow the steps on screen. If Android asks for a pairing code, open Wireless debugging > Pair device with pairing code and type the code into LumaCast's notification.".into(),
             WinK::NotStarted(why) => format!("{why} Then switch on Phones & Win + K again."),
             WinK::Starting => format!("Setting up Wi-Fi Direct so Windows PCs nearby can find this {device}."),
             WinK::HelperNotRunning | WinK::DriverReady => format!(
@@ -1392,7 +1392,7 @@ impl UiState {
     fn phones_card(&self) -> Option<Row> {
         let text = match self.phones.as_ref()? {
             Phones::Ready | Phones::Starting | Phones::Off => return None,
-            Phones::NeedsSetup => "To let phones and Windows PCs (Win + K) find this PC, turn on \"Phones & Win + K\". LunaCast asks for your password once to allow Wi-Fi Direct for your user, then it just works. Linux PCs on your network (GNOME Network Displays) can cast without this.".into(),
+            Phones::NeedsSetup => "To let phones and Windows PCs (Win + K) find this PC, turn on \"Phones & Win + K\". LumaCast asks for your password once to allow Wi-Fi Direct for your user, then it just works. Linux PCs on your network (GNOME Network Displays) can cast without this.".into(),
             Phones::SettingUp => "Waiting for your password…".into(),
             Phones::Unavailable(why) => format!("Phones and Win + K can't find this PC: {why}. Linux PCs on your network can still cast to it."),
         };
@@ -1842,7 +1842,7 @@ mod tests {
     }
 }
 
-/// Windows with LunaCast's own receiver switched on (experimental).
+/// Windows with LumaCast's own receiver switched on (experimental).
 fn cfg_own(state: &UiState) -> bool {
     state.platform == Platform::Windows && state.cfg.receiver.windows_own
 }

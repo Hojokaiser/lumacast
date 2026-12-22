@@ -2,7 +2,7 @@
 //!
 //! Wi-Fi sometimes delivers packets out of order. A packet that arrives early waits until the
 //! gap before it is filled, but never longer than the latency setting: then the gap is skipped
-//! (the decoder hides the loss). This is LunaCast's jitter buffer; "lower = less lag, higher =
+//! (the decoder hides the loss). This is LumaCast's jitter buffer; "lower = less lag, higher =
 //! smoother on bad Wi-Fi".
 
 use std::collections::BTreeMap;

@@ -1,4 +1,4 @@
-# Lumacast receiver configuration  ->  /etc/lumacast/lumacast.toml
+# LumaCast receiver configuration  ->  /etc/lumacast/lumacast.toml
 
 [receiver]
 # Shown in Windows "Cast" (Win+K)

@@ -2,7 +2,7 @@
 //!
 //! Phones find the receiver through the Wi-Fi Display IE that `p2p_dbus` publishes, and
 //! then send a GO Negotiation Request (or a PBC Provision Discovery first). wpa_supplicant
-//! reports it as a D-Bus signal. Lumacast lets NetworkManager answer it: it activates a
+//! reports it as a D-Bus signal. LumaCast lets NetworkManager answer it: it activates a
 //! temporary `wifi-p2p` connection to that phone, so NetworkManager forms the group and
 //! sets up the addresses (DHCP server when this PC is group owner, DHCP client otherwise).
 //! Desktop users may control NetworkManager without root. Once the group is up, the
@@ -241,7 +241,7 @@ async fn connect(
     settings.insert(
         "connection",
         HashMap::from([
-            ("id", Value::from(format!("LunaCast: {}", phone.name))),
+            ("id", Value::from(format!("LumaCast: {}", phone.name))),
             ("type", Value::from("wifi-p2p")),
             ("autoconnect", Value::from(false)),
             // Owned by this user: desktop users may add their own connections without a

@@ -81,8 +81,8 @@ pub fn policy(user: &str) -> String {
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-BUS Bus Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
-<!-- Installed by LunaCast so phones can cast to this PC over Wi-Fi Direct.
-     Remove it by turning "Phones & Win + K" off in LunaCast, or delete this file. -->
+<!-- Installed by LumaCast so phones can cast to this PC over Wi-Fi Direct.
+     Remove it by turning "Phones & Win + K" off in LumaCast, or delete this file. -->
 <busconfig>
   <policy user="{user}">
     <allow send_destination="fi.w1.wpa_supplicant1"/>

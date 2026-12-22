@@ -1,4 +1,4 @@
-//! Windows, experimental: LunaCast receives phones itself, without Windows' own Miracast
+//! Windows, experimental: LumaCast receives phones itself, without Windows' own Miracast
 //! receiver.
 //!
 //! A phone only lists a receiver whose Wi-Fi Direct frames carry the Wi-Fi Display IE.
@@ -14,7 +14,7 @@
 //! 1. `WiFiDirectAdvertisementPublisher` keeps the PC discoverable over Wi-Fi Direct.
 //! 2. The Miracast provider is told: enable, control port 7236, device type Primary Sink.
 //! 3. `WiFiDirectConnectionListener` accepts the phone's connection request.
-//! 4. The phone's address goes to the engine, which runs LunaCast's own RTSP session and
+//! 4. The phone's address goes to the engine, which runs LumaCast's own RTSP session and
 //!    playback (Cisco's OpenH264, LPCM and AAC-LC), as on Linux.
 
 use std::ffi::c_void;
@@ -183,7 +183,7 @@ impl Drop for Running {
 }
 
 fn setup(direct: UnboundedSender<DirectSource>) -> Result<Running> {
-    info!(windows = %windows_version(), "starting LunaCast's own Windows receiver (experimental)");
+    info!(windows = %windows_version(), "starting LumaCast's own Windows receiver (experimental)");
     let publisher = WiFiDirectAdvertisementPublisher::new().context("this PC has no Wi-Fi Direct")?;
     let ad = publisher.Advertisement()?;
     ad.SetListenStateDiscoverability(WiFiDirectAdvertisementListenStateDiscoverability::Normal)?;

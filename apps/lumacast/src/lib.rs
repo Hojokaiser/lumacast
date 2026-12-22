@@ -1,4 +1,4 @@
-//! Lumacast app: the shared TV UI on top of the receiver engine.
+//! LumaCast app: the shared TV UI on top of the receiver engine.
 //!
 //! * Linux (and the Flatpak): `run_desktop`, video drawn in the window through GStreamer.
 //! * Android TV: `android_main`, the same UI through Slint's Android backend.
@@ -41,7 +41,7 @@ pub fn run_desktop() -> anyhow::Result<()> {
     #[cfg(windows)]
     let (platform, media) = {
         app::follow_p2p_state();
-        // LunaCast's own receiver decodes with Cisco's OpenH264, fetched from Cisco once.
+        // LumaCast's own receiver decodes with Cisco's OpenH264, fetched from Cisco once.
         if lumacast_receiver::config::load(&config_path).is_ok_and(|c| c.receiver.windows_own) {
             std::thread::spawn(|| {
                 if let Err(e) = openh264::ensure_installed() {

@@ -8,11 +8,11 @@ fn main() {
         let version = std::fs::read_to_string("../../VERSION").expect("VERSION is missing");
         let mut res = winresource::WindowsResource::new();
         res.set_icon("windows/lumacast.ico")
-            .set("ProductName", "LunaCast")
-            .set("FileDescription", "LunaCast Miracast receiver")
+            .set("ProductName", "LumaCast")
+            .set("FileDescription", "LumaCast Miracast receiver")
             .set("FileVersion", version.trim())
             .set("ProductVersion", version.trim())
-            .set("CompanyName", "Lumacast");
+            .set("CompanyName", "LumaCast");
         res.compile().expect("Windows resources failed to compile");
     }
 }

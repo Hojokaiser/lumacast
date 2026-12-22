@@ -2,7 +2,7 @@
 //!
 //! The helper needs adb-shell rights. With Wireless debugging switched on, Android runs an
 //! adb server on the device; this module is an adb client for that server, over 127.0.0.1
-//! only. The first time, Android wants a pairing code; after that it knows LunaCast's key
+//! only. The first time, Android wants a pairing code; after that it knows LumaCast's key
 //! (kept in the app's private folder). Devices that offer plain network debugging on port
 //! 5555 (many TVs) ask "Allow debugging?" on screen instead.
 //!
@@ -62,7 +62,7 @@ pub struct SelfAdb {
     tls: TlsClientConfig,
 }
 
-/// Whether LunaCast has a key Android may already know.
+/// Whether LumaCast has a key Android may already know.
 pub fn has_key(dir: &Path) -> bool {
     dir.join("adbkey").exists()
 }
@@ -84,12 +84,12 @@ fn create_key(dir: &Path, name: KeyName<'_>) -> Result<()> {
         file.sync_all()?;
         std::fs::rename(&unfinished, dir.join("adbkey"))
     };
-    save().with_context(|| format!("saving LunaCast's debugging key in {}", dir.display()))
+    save().with_context(|| format!("saving LumaCast's debugging key in {}", dir.display()))
 }
 
 impl SelfAdb {
     pub fn open(dir: &Path) -> Result<Self> {
-        let name = KeyName::new("LunaCast@this-device").map_err(|e| anyhow!("{e}"))?;
+        let name = KeyName::new("LumaCast@this-device").map_err(|e| anyhow!("{e}"))?;
         if !has_key(dir) {
             create_key(dir, name)?;
         }
@@ -259,10 +259,10 @@ mod tests {
         assert!([web, wireless, classic].iter().all(|p| open.contains(p)));
     }
 
-    /// Android remembers the key, so it must stay the same, and only LunaCast may read it.
+    /// Android remembers the key, so it must stay the same, and only LumaCast may read it.
     #[test]
     fn key_is_made_once_and_kept_private() {
-        let dir = std::env::temp_dir().join(format!("lunacast-key-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lumacast-key-{}", std::process::id()));
         SelfAdb::open(&dir).unwrap();
         let first = std::fs::read(dir.join("adbkey")).unwrap();
         SelfAdb::open(&dir).unwrap();
@@ -286,7 +286,7 @@ mod tests {
                 let _ = s.write_all(b"not tls at all, sorry").await;
             }
         });
-        let dir = std::env::temp_dir().join(format!("lunacast-adb-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("lumacast-adb-{}", std::process::id()));
         let adb = SelfAdb::open(&dir).unwrap();
         assert!(has_key(&dir));
         assert_eq!(adb.pair(&[port], "123456").await.unwrap(), Paired::NoPairingScreen);

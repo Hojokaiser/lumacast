@@ -112,7 +112,7 @@ public final class VideoWindow implements SurfaceHolder.Callback {
         p.x = (screen.x - w) / 2;
         p.y = above + (room - h) / 2;
         p.token = activity.getWindow().getDecorView().getWindowToken();
-        p.setTitle("LunaCast video");
+        p.setTitle("LumaCast video");
         return p;
     }
 

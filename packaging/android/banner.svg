@@ -10,6 +10,6 @@
     </g>
     <circle cx="36" cy="75" r="4.5" fill="#5FB3FF"/>
   </g>
-  <text x="118" y="96" font-family="Inter" font-weight="800" font-size="33" fill="#F2F4F8">LunaCast</text>
+  <text x="118" y="96" font-family="Inter" font-weight="800" font-size="33" fill="#F2F4F8">LumaCast</text>
   <text x="119" y="118" font-family="Inter" font-weight="500" font-size="13" fill="#9AA3B2">Wireless display</text>
 </svg>

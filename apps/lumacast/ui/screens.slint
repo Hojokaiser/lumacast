@@ -201,7 +201,7 @@ export component CastingScreen inherits Rectangle {
         changed mouse-y => {
             if (root.control) {
                 root.pointer(0, 0, self.mouse-x, self.mouse-y, self.width, self.height);
-                // The very top edge brings up LunaCast's own controls.
+                // The very top edge brings up LumaCast's own controls.
                 if (!root.overlay && self.mouse-y < 2px) {
                     root.clicked();
                 }

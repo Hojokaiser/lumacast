@@ -22,7 +22,7 @@
     </queries>
 
     <application
-        android:label="LunaCast"
+        android:label="LumaCast"
         android:icon="@drawable/ic_launcher"
         android:banner="@drawable/banner"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"

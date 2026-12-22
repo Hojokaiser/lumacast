@@ -1,4 +1,4 @@
-//! Headless Lumacast receiver (no UI): video opens in a GStreamer window.
+//! Headless LumaCast receiver (no UI): video opens in a GStreamer window.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -10,7 +10,7 @@ use tracing::info;
 use tracing_subscriber::EnvFilter;
 
 #[derive(Parser)]
-#[command(name = "lumacastd", version, about = "Lumacast Miracast receiver (headless)")]
+#[command(name = "lumacastd", version, about = "LumaCast Miracast receiver (headless)")]
 struct Cli {
     /// Config file. Default: $XDG_CONFIG_HOME/lumacast/lumacast.toml, else /etc/lumacast/lumacast.toml.
     #[arg(short, long)]

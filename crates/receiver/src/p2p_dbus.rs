@@ -329,7 +329,7 @@ async fn run_group(
     Ok(())
 }
 
-/// Generation and width for a group LunaCast starts itself (wpa_supplicant 2.10+ GroupAdd
+/// Generation and width for a group LumaCast starts itself (wpa_supplicant 2.10+ GroupAdd
 /// options). A group that a phone negotiates through NetworkManager can't take these: the
 /// D-Bus `Connect` path always builds a 20 MHz group (wpa_supplicant's dbus_new_handlers_p2p.c).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

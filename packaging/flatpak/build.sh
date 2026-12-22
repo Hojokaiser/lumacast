@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build and install the Lumacast Flatpak for the current user.
+# Build and install the LumaCast Flatpak for the current user.
 #
 #   ./build.sh            build + install
 #   ./build.sh --bundle   also write lumacast.flatpak (a single file you can copy to other machines)

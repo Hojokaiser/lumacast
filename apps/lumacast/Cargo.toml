@@ -1,6 +1,6 @@
 [package]
 name = "lumacast"
-description = "Lumacast Miracast receiver app with the shared TV UI (Linux, Windows and Android TV)"
+description = "LumaCast Miracast receiver app with the shared TV UI (Linux, Windows and Android TV)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -85,7 +85,7 @@ min_sdk_version = 26
 target_sdk_version = 34
 
 [package.metadata.android.application]
-label = "LunaCast"
+label = "LumaCast"
 icon = "@drawable/ic_launcher"
 # The final manifest (with the TV banner) is packaging/android/AndroidManifest.xml,
 # linked by packaging/android/build-apk.sh.

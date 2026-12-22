@@ -1,8 +1,8 @@
 <!--
-  Windows Sandbox for trying the Lumacast MSIX on a throwaway Windows.
+  Windows Sandbox for trying the LumaCast MSIX on a throwaway Windows.
   Double-click this file (needs the "Windows Sandbox" feature). It maps dist\ read-only
   to C:\Lumacast and installs the unsigned test package with Add-AppxPackage -AllowUnsigned.
-  A PowerShell window stays open with the result; then start Lumacast from the Start menu.
+  A PowerShell window stays open with the result; then start LumaCast from the Start menu.
   Change HostFolder if the project is somewhere else.
 
   The sandbox has no Wi-Fi and sits behind NAT, so it checks install, start, the UI,

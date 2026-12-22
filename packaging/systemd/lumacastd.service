@@ -1,5 +1,5 @@
 [Unit]
-Description=Lumacast Miracast receiver
+Description=LumaCast Miracast receiver
 After=network-online.target wpa_supplicant.service
 Wants=network-online.target
 

@@ -1,10 +1,10 @@
 //! Windows: receiving through Windows' own Miracast receiver (`MiracastReceiver`).
 //!
 //! Windows doesn't let apps put the Wi-Fi Display IE into Wi-Fi Direct advertisements
-//! (see `p2p_windows.rs`), so neither phones nor Win + K could find a receiver Lumacast
-//! runs itself. `MiracastReceiver` makes Windows advertise under Lumacast's name and
+//! (see `p2p_windows.rs`), so neither phones nor Win + K could find a receiver LumaCast
+//! runs itself. `MiracastReceiver` makes Windows advertise under LumaCast's name and
 //! handle the connection: classic Wi-Fi Direct from phones, and Miracast over
-//! Infrastructure (MS-MICE) from Windows PCs. Windows decodes the stream; Lumacast plays
+//! Infrastructure (MS-MICE) from Windows PCs. Windows decodes the stream; LumaCast plays
 //! it in a `MediaPlayer` in frame-server mode, copies each frame through Direct3D 11
 //! and hands RGBA pixels to the UI. Audio plays through `MediaPlayer` itself.
 //!
@@ -129,7 +129,7 @@ fn serve(cfg: &Config, status: &StatusFn, frames: Option<FrameOutput>, rx: mpsc:
 
     let settings = receiver.GetDefaultSettings()?;
     settings.SetFriendlyName(&HSTRING::from(cfg.receiver.name.as_str()))?;
-    settings.SetModelName(&HSTRING::from("LunaCast"))?;
+    settings.SetModelName(&HSTRING::from("LumaCast"))?;
     settings.SetModelNumber(&HSTRING::from(crate::VERSION.trim()))?;
     settings.SetAuthorizationMethod(MiracastReceiverAuthorizationMethod::PinDisplayIfRequested)?;
     settings.SetRequireAuthorizationFromKnownTransmitters(false)?;

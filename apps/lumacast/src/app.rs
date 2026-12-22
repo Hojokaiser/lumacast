@@ -645,7 +645,7 @@ pub fn run(platform: Platform, config_path: PathBuf, media: Arc<dyn MediaBackend
         warn!(error = format!("{e:#}"), "using default settings");
         Config::default()
     });
-    info!(config = %config_path.display(), ?platform, "starting Lumacast");
+    info!(config = %config_path.display(), ?platform, "starting LumaCast");
     let fullscreen = platform == Platform::AndroidTv || cfg.ui.fullscreen;
     let device = DeviceInfo {
         address: discovery::default_route_ipv4().map(|ip| ip.to_string()),
@@ -731,7 +731,7 @@ mod tour {
         vec![
             ("1-ready", Box::new(|c| {
                 // Example name and documentation address (RFC 5737), so screenshots show no real ones.
-                c.state.borrow_mut().cfg.receiver.name = "LunaCast".into();
+                c.state.borrow_mut().cfg.receiver.name = "LumaCast".into();
                 c.state.borrow_mut().phones = Some(crate::state::Phones::Ready);
                 c.on_status(Status::Ready { name: String::new(), address: Some("192.0.2.10".into()), last_error: None })
             })),

@@ -1,4 +1,4 @@
-//! Lumacast receiver engine.
+//! LumaCast receiver engine.
 //!
 //! [`engine::Engine`] advertises the receiver, accepts Miracast-over-Infrastructure
 //! connections, runs the WFD session and hands the stream to a [`media::MediaBackend`].

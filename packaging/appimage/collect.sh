@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs INSIDE the Flatpak runtime (org.freedesktop.Platform 25.08):
-# copies the LunaCast program and every library it needs,
+# copies the LumaCast program and every library it needs,
 # down to glibc, into an AppDir. Then it runs on any distribution with nothing installed.
 #   collect.sh <flatpak build dir>/files <AppDir>
 set -euo pipefail

@@ -1,24 +1,24 @@
-LUNACAST: TEST THE INDEPENDENT WINDOWS RECEIVER
+LUMACAST: TEST THE INDEPENDENT WINDOWS RECEIVER
 ===============================================
 
-This tests LunaCast receiving your phone by itself, without Windows' own
+This tests LumaCast receiving your phone by itself, without Windows' own
 Miracast receiver. It is experimental. Nothing is installed, and switching
 the setting off brings everything back the way it was.
 
 1. In Windows, download lumacast-<version>-windows.exe from
-   https://github.com/Hojokaiser/lunacast/releases/latest
+   https://github.com/Hojokaiser/lumacast/releases/latest
    and double-click it. (More info > Run anyway, if Windows warns.)
-2. Allow LunaCast on private networks if the firewall asks.
+2. Allow LumaCast on private networks if the firewall asks.
 3. Open the settings panel (the tab on the right edge), and under Network
-   switch on "LunaCast's own receiver". Close the panel with the same tab.
-   LunaCast restarts its receiver.
+   switch on "LumaCast's own receiver". Close the panel with the same tab.
+   LumaCast restarts its receiver.
    Wait about 10 seconds. It downloads Cisco's video decoder once.
 4. On the A24: swipe down twice, tap Smart View, and look for this PC.
    Try to cast. Note what happens:
-   a) Does the PC appear in the list?   (its name ends in "LunaCast")
+   a) Does the PC appear in the list?   (its name ends in "LumaCast")
    b) Does it connect? Is there picture? Sound?
 5. Also try Win + K from another Windows PC, if you have one.
-6. Close LunaCast. Then save this log file somewhere you can reach from Linux,
+6. Close LumaCast. Then save this log file somewhere you can reach from Linux,
    such as a USB stick, or attach it to the project chat in your browser:
 
       %LOCALAPPDATA%\Lumacast\lumacast.log
@@ -28,10 +28,10 @@ the setting off brings everything back the way it was.
    (and at step 8, if you tried it).
 
 KEYBOARD AND MOUSE (if another Windows PC is around)
-8. Cast to LunaCast with Win + K from that other PC, with "Keyboard & mouse"
-   on (the button at the top of the settings panel). Then, on the LunaCast PC:
+8. Cast to LumaCast with Win + K from that other PC, with "Keyboard & mouse"
+   on (the button at the top of the settings panel). Then, on the LumaCast PC:
    move the mouse, click, right-click, scroll, and type into Notepad on the
-   casting PC. Press Ctrl + Alt + Esc to get LunaCast's own controls back.
+   casting PC. Press Ctrl + Alt + Esc to get LumaCast's own controls back.
    Note what works.
 
-To go back: switch "LunaCast's own receiver" off again.
+To go back: switch "LumaCast's own receiver" off again.

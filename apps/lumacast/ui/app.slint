@@ -13,7 +13,7 @@ export { SettingRow, OptionItem, StepItem }
 // One window for Android TV and Linux. Sizes are in rem, and 1rem tracks the window
 // size (1/100 of a 16:9 frame), so the layout scales like a TV picture.
 export component AppWindow inherits Window {
-    title: "LunaCast";
+    title: "LumaCast";
     icon: @image-url("icons/lumacast.svg");
     preferred-width: 1280px;
     preferred-height: 720px;
@@ -106,7 +106,7 @@ export component AppWindow inherits Window {
         }
         key-pressed(event) => {
             // While the PC takes keyboard input, every key goes to it, except F11 (full
-            // screen) and Ctrl + Alt + Esc, which brings up LunaCast's own controls.
+            // screen) and Ctrl + Alt + Esc, which brings up LumaCast's own controls.
             if (root.screen == 2 && root.control-active && !root.overlay) {
                 if (event.text == Key.F11) {
                     root.key("fullscreen");

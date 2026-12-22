@@ -24,7 +24,7 @@ pub fn run(args: &[String]) -> Option<Result<()>> {
         Some("--daemon") => Some(daemon(args.get(1).map(PathBuf::from))),
         Some("--help" | "-h") => {
             println!(
-                "LunaCast {}\n\nUsage: lumacast [enable-phones | disable-phones | --daemon [config file]]\n\
+                "LumaCast {}\n\nUsage: lumacast [enable-phones | disable-phones | --daemon [config file]]\n\
                  Without arguments, the app opens.",
                 lumacast_receiver::VERSION.trim()
             );

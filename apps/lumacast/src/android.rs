@@ -74,7 +74,7 @@ pub fn main(app: AndroidApp) {
     start_helper(false);
     let media: Arc<dyn MediaBackend> = Arc::new(AndroidMedia { on_frame: frame_sink() });
     if let Err(e) = crate::run(Platform::AndroidTv, config_path, media) {
-        error!(error = format!("{e:#}"), "Lumacast stopped");
+        error!(error = format!("{e:#}"), "LumaCast stopped");
     }
 }
 
@@ -520,7 +520,7 @@ impl Java {
 pub fn start_helper(asked: bool) {
     let Some(java) = JAVA.get() else {
         if asked {
-            report_win_k(WinK::NotStarted("LunaCast couldn't prepare the setup. Close and reopen it.".into()));
+            report_win_k(WinK::NotStarted("LumaCast couldn't prepare the setup. Close and reopen it.".into()));
         }
         return;
     };
@@ -570,9 +570,9 @@ fn run_start_helper(java: &Java, asked: bool) -> Result<()> {
     }
     if asked && !java.ask("developerOptionsOn")? {
         let how = if java.ask("isTv")? {
-            "Developer mode is off, and LunaCast needs it. In Settings > System > About, press the Android TV OS build 7 times."
+            "Developer mode is off, and LumaCast needs it. In Settings > System > About, press the Android TV OS build 7 times."
         } else {
-            "Developer mode is off, and LunaCast needs it. In Settings > About phone, tap Build number 7 times (on Samsung it's under Software information)."
+            "Developer mode is off, and LumaCast needs it. In Settings > About phone, tap Build number 7 times (on Samsung it's under Software information)."
         };
         java.toast(how)?;
         java.tell("openSettings")?;
@@ -614,20 +614,20 @@ fn run_start_helper(java: &Java, asked: bool) -> Result<()> {
             }
         }
         if !java.ask("canNotify")? {
-            return Err(anyhow!("Allow notifications for LunaCast: the pairing code is typed into one."));
+            return Err(anyhow!("Allow notifications for LumaCast: the pairing code is typed into one."));
         }
     }
     pair_with_code(java, &rt, &adb)?;
 
     let found = rt.block_on(async { self_adb::find_server(&self_adb::dynamic_ports().await).await });
     let Some((port, _)) = found else {
-        java.notify("LunaCast is paired", "Keep Wireless debugging on and switch on Phones & Win + K in LunaCast again.", false)?;
+        java.notify("LumaCast is paired", "Keep Wireless debugging on and switch on Phones & Win + K in LumaCast again.", false)?;
         return Err(anyhow!("Paired, but Wireless debugging is off now. Turn it on."));
     };
     let result = rt.block_on(launch(&mut adb, port, Duration::from_secs(20)));
     match &result {
-        Ok(()) => java.notify("LunaCast is set up", "Go back to LunaCast. It shows whether phones and PCs can find this device.", false)?,
-        Err(_) => java.notify("LunaCast didn't start the helper", "Go back to LunaCast for the reason.", false)?,
+        Ok(()) => java.notify("LumaCast is set up", "Go back to LumaCast. It shows whether phones and PCs can find this device.", false)?,
+        Err(_) => java.notify("LumaCast didn't start the helper", "Go back to LumaCast for the reason.", false)?,
     }
     result
 }
@@ -646,7 +646,7 @@ fn pair_with_code(java: &Java, rt: &tokio::runtime::Runtime, adb: &SelfAdb) -> R
     loop {
         let left = deadline.saturating_duration_since(std::time::Instant::now());
         let Some(typed) = java.wait_for_code(left)? else {
-            java.notify("Setup stopped", "No pairing code was entered. Start again from LunaCast's settings.", false)?;
+            java.notify("Setup stopped", "No pairing code was entered. Start again from LumaCast's settings.", false)?;
             return Err(anyhow!("No pairing code was entered within 5 minutes."));
         };
         let problem = match self_adb::clean_code(&typed) {

@@ -1,39 +1,39 @@
-INSTALL LUNACAST ON A NEW OR FRESHLY RESET DEVICE
+INSTALL LUMACAST ON A NEW OR FRESHLY RESET DEVICE
 =================================================
 
 Keep this file next to the app files. The file names start with "lumacast",
-but the app is called LunaCast. The numbers in the
+but the app is called LumaCast. The numbers in the
 file names are the version: the date and time it was built (year.month.day.hour.minute).
 If your files have other numbers, use those below.
 
-Install LunaCast only on the device that SHOWS the picture. The phone or PC you cast
+Install LumaCast only on the device that SHOWS the picture. The phone or PC you cast
 FROM needs no app: use its own Cast, Smart View or Win + K.
 
 
 LINUX PC: CHOOSE ONE OF TWO FILES
 ---------------------------------
-Both contain everything LunaCast needs except Cisco's free H.264 video decoder
-(OpenH264). LunaCast fetches it from Cisco once, so the PC needs internet once. That way
+Both contain everything LumaCast needs except Cisco's free H.264 video decoder
+(OpenH264). LumaCast fetches it from Cisco once, so the PC needs internet once. That way
 Cisco's license covers the H.264 patent fees, and nobody has to pay anything.
 Sound is LPCM or AAC-LC (royalty-free). OpenH264 Video Codec provided by Cisco Systems, Inc.
 
-A. lumacast-2026.12.22.17.11-linux.AppImage  (simplest; nothing to install)
+A. lumacast-2026.12.22.19.49-linux.AppImage  (simplest; nothing to install)
    1. Copy the file to a folder you will keep, such as your home folder.
    2. Right-click it > Properties > switch on "Allow executing as program"
       (or "Executable as Program"). Then double-click it.
       In a terminal instead:
-          chmod +x lumacast-2026.12.22.17.11-linux.AppImage
-          ./lumacast-2026.12.22.17.11-linux.AppImage
+          chmod +x lumacast-2026.12.22.19.49-linux.AppImage
+          ./lumacast-2026.12.22.19.49-linux.AppImage
    3. The first start downloads Cisco's decoder (about 0.6 MB). If the PC was offline,
-      start LunaCast again once it is online.
+      start LumaCast again once it is online.
 
-B. The folder lumacast-2026.12.22.17.11-flatpak  (for Linux with Flatpak)
+B. The folder lumacast-2026.12.22.19.49-flatpak  (for Linux with Flatpak)
    1. Only if your Linux has no Flatpak yet (Ubuntu, for example): install Flatpak
       with the app store or "sudo apt install flatpak". Fedora, Mint and many others have it.
    2. Open a terminal in that folder and install the three files in this order:
           flatpak install --user -y 1-freedesktop-platform.flatpak
           flatpak install --user -y 2-freedesktop-graphics.flatpak
-          flatpak install --user -y 3-lumacast-2026.12.22.17.11.flatpak
+          flatpak install --user -y 3-lumacast-2026.12.22.19.49.flatpak
    3. Install Cisco's H.264 decoder (needs internet once):
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y flathub org.freedesktop.Platform.openh264//2.5.1
@@ -42,7 +42,7 @@ B. The folder lumacast-2026.12.22.17.11-flatpak  (for Linux with Flatpak)
       It is also in the app menu after you sign out and in again.
 
 Then, with either file:
-1. In LunaCast open the settings panel (the tab on the right edge) and switch on
+1. In LumaCast open the settings panel (the tab on the right edge) and switch on
    "Phones & Win + K".
    Enter your computer's administrator password once.
 2. If a firewall is on, allow casting.
@@ -58,21 +58,21 @@ Phones need a Wi-Fi adapter in the PC that supports Wi-Fi Direct. Keep Wi-Fi swi
 also when the PC uses a network cable.
 
 
-WINDOWS PC     lumacast-2026.12.22.17.11-windows.exe
+WINDOWS PC     lumacast-2026.12.22.19.49-windows.exe
 -----------------------------------------
 Windows 10 (version 2004 or newer) or Windows 11, 64-bit. There is no installer.
 
 1. Copy the file to a folder you will keep, such as Documents, and double-click it.
 2. If Windows says it protected your PC, choose More info > Run anyway.
    This appears because the file is not signed.
-3. When the firewall asks, allow LunaCast on private networks.
+3. When the firewall asks, allow LumaCast on private networks.
 4. Keep Wi-Fi switched on, and turn off "Projecting to this PC" in
    Settings > System, because it uses the same connection.
 
 By default, Windows' own Miracast receiver decodes the picture and sound (licensed by
 Microsoft), so nothing is downloaded and nobody has to pay anything.
 
-Experimental: the settings panel > Network > "LunaCast's own receiver" makes LunaCast receive phones
+Experimental: the settings panel > Network > "LumaCast's own receiver" makes LumaCast receive phones
 itself, without Windows' receiver. It then downloads Cisco's OpenH264 once (Cisco pays the
 H.264 fees). Not yet tested on a real PC: see WINDOWS-TEST.txt.
 
@@ -80,7 +80,7 @@ H.264 fees). Not yet tested on a real PC: see WINDOWS-TEST.txt.
 ANDROID TV OR TV BOX     lumacast-2026.12.16.10.01-android-does-not-work.apk
 ------------------------------------------------------------------------
 DOES NOT WORK. Phones and Win + K can't cast to an Android TV or box: Android only allows
-this for apps certified by the TV's maker, or on a rooted device. LunaCast is free, and
+this for apps certified by the TV's maker, or on a rooted device. LumaCast is free, and
 there is nothing you can buy or pay for that changes this. The file is only included for
 people who want to experiment. It can receive from a Linux PC over the network.
 It is not on Google Play for the same reason: it can't do its main job there.
@@ -93,6 +93,6 @@ Install the newer file over the old one. On Windows, replace the .exe.
 
 IF CASTING DOES NOT WORK
 ------------------------
-- Switch Wi-Fi off and on again on both devices, restart LunaCast, then try again.
+- Switch Wi-Fi off and on again on both devices, restart LumaCast, then try again.
 - Put both devices on the same network.
 - Films from Netflix and similar services show black. They are copy-protected.

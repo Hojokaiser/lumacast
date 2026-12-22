@@ -5,7 +5,7 @@
 //! it stops playback.
 //!
 //! * [`GstLaunch`] runs `gst-launch-1.0` in its own window (headless daemon).
-//! * The Lumacast app supplies a backend that draws video inside its UI.
+//! * The LumaCast app supplies a backend that draws video inside its UI.
 
 use anyhow::{Context, Result};
 use tokio::process::{Child, Command};

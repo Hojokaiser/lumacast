@@ -15,7 +15,7 @@
 param(
     [string]$IdentityName = "io.github.lumacast.Lumacast",
     [string]$Publisher = "CN=Lumacast Test, OID.2.25.311729368913984317654407730594956997722=1",
-    [string]$PublisherDisplayName = "Lumacast",
+    [string]$PublisherDisplayName = "LumaCast",
     [string]$Distro = "Ubuntu-24.04",
     [switch]$SkipBuild
 )

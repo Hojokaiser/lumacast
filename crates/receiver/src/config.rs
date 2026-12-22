@@ -58,25 +58,38 @@ impl Default for Ui {
 pub struct Receiver {
     /// Name shown in the Windows "Cast" / Win+K list.
     pub name: String,
-    /// Windows only, experimental: LunaCast receives phones itself (windows_own.rs) instead
+    /// Windows only, experimental: LumaCast receives phones itself (windows_own.rs) instead
     /// of through Windows' own Miracast receiver.
     pub windows_own: bool,
 }
 
 /// The name used before it included the computer's name.
-const OLD_DEFAULT_NAME: &str = "LunaCast";
+const OLD_DEFAULT_NAME: &str = "LumaCast";
 
-/// "<computer name> LunaCast", so phones can tell several receivers apart. Plain "LunaCast"
+/// The app's earlier spelling, LunaCast. A receiver name saved by default under it
+/// ("LunaCast" or "<computer name> LunaCast") is moved to the new default.
+const EARLIER_SPELLING: &str = "LunaCast";
+
+/// Whether `name` is a default name saved before: plain, or in an earlier spelling.
+fn is_old_default(name: &str) -> bool {
+    if name == OLD_DEFAULT_NAME || name == EARLIER_SPELLING {
+        return true;
+    }
+    let renamed = name.strip_suffix(EARLIER_SPELLING).map(|host| format!("{host}{OLD_DEFAULT_NAME}"));
+    renamed.is_some_and(|n| n == default_name())
+}
+
+/// "<computer name> LumaCast", so phones can tell several receivers apart. Plain "LumaCast"
 /// where the system has no useful name (Android says "localhost").
 pub fn default_name() -> String {
     let host = crate::discovery::host_name();
     if host.is_empty() || host.eq_ignore_ascii_case("localhost") {
         return OLD_DEFAULT_NAME.into();
     }
-    // Keep "LunaCast" whole within the 32 characters a name may have.
-    let room = 32 - " LunaCast".len();
+    // Keep "LumaCast" whole within the 32 characters a name may have.
+    let room = 32 - " LumaCast".len();
     let host: String = host.chars().take(room).collect();
-    format!("{host} LunaCast")
+    format!("{host} LumaCast")
 }
 
 impl Default for Receiver {
@@ -294,7 +307,7 @@ pub fn write_default_if_missing(path: &Path) {
             std::fs::create_dir_all(dir)?;
         }
         let text = format!(
-            "# Lumacast configuration (created on first run)\n\n{}",
+            "# LumaCast configuration (created on first run)\n\n{}",
             toml::to_string_pretty(&Config::default())?
         );
         std::fs::write(path, text)?;
@@ -312,7 +325,7 @@ impl Config {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
-        let text = format!("# Lumacast configuration\n\n{}", toml::to_string_pretty(self)?);
+        let text = format!("# LumaCast configuration\n\n{}", toml::to_string_pretty(self)?);
         std::fs::write(path, text).with_context(|| format!("writing {}", path.display()))
     }
 }
@@ -325,7 +338,7 @@ pub fn load(path: &Path) -> Result<Config> {
     let text = std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
     let mut cfg: Config = toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
     // Settings files from before the computer's name was added: give them the new default.
-    if cfg.receiver.name == OLD_DEFAULT_NAME {
+    if is_old_default(&cfg.receiver.name) {
         cfg.receiver.name = default_name();
     }
     cfg.wifi.radio.validate().context("invalid [wifi.radio] settings")?;
@@ -339,8 +352,17 @@ mod tests {
     #[test]
     fn default_name_has_the_computer_name() {
         let name = default_name();
-        assert!(name.ends_with("LunaCast"), "{name}");
+        assert!(name.ends_with("LumaCast"), "{name}");
         assert!(name.chars().count() <= 32, "{name}");
+    }
+
+    #[test]
+    fn names_saved_as_lunacast_get_the_new_default() {
+        assert!(is_old_default("LunaCast"));
+        assert!(is_old_default("LumaCast"));
+        let earlier = default_name().replace("LumaCast", "LunaCast");
+        assert!(is_old_default(&earlier), "{earlier}");
+        assert!(!is_old_default("Living room"));
     }
 
     #[test]

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the Lumacast Android TV APK (same UI and app ID as the Flatpak).
+# Build the LumaCast Android TV APK (same UI and app ID as the Flatpak).
 #
 #   packaging/android/build-apk.sh          # 64-bit ARM (arm64-v8a)
 #   packaging/android/build-apk.sh --all    # also 32-bit ARM (armeabi-v7a); builds Skia from source, slow
@@ -63,7 +63,7 @@ for so in "$check"/lib/*/liblumacast.so; do
 done
 rm -rf "$check"
 
-echo "==> link APK with the Lumacast manifest"
+echo "==> link APK with the LumaCast manifest"
 version=$(cat ../../VERSION)
 # Android needs a whole number that only grows: the build time in minutes since 1970.
 IFS=. read -r y mo d h mi <<< "$version"
