@@ -44,6 +44,9 @@ impl Default for Ui {
 pub struct Receiver {
     /// Name shown in the Windows "Cast" / Win+K list.
     pub name: String,
+    /// Windows only, experimental: LunaCast receives phones itself (windows_own.rs) instead
+    /// of through Windows' own Miracast receiver.
+    pub windows_own: bool,
 }
 
 /// The name used before it included the computer's name.
@@ -64,7 +67,7 @@ pub fn default_name() -> String {
 
 impl Default for Receiver {
     fn default() -> Self {
-        Self { name: default_name() }
+        Self { name: default_name(), windows_own: false }
     }
 }
 

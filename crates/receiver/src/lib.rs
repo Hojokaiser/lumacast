@@ -22,6 +22,8 @@ pub mod adapters;
 pub mod aac;
 #[cfg(windows)]
 mod windows_receiver;
+#[cfg(windows)]
+mod windows_own;
 
 /// When this release was built, yyyy.MM.dd.HH.mm (see packaging/stamp-version.sh). Ends in a newline.
 pub const VERSION: &str = include_str!("../../../VERSION");

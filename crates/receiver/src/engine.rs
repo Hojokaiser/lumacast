@@ -82,7 +82,21 @@ impl Engine {
         discovery::set_direct_sink(direct.clone());
         // Windows: its own Miracast receiver does discovery and the connection (see windows_receiver).
         #[cfg(windows)]
-        let task = {
+        let task = if cfg.receiver.windows_own {
+            // Experimental: LunaCast's own receiver (windows_own.rs hands phones to `direct`).
+            let own = crate::windows_own::OwnSink::start(direct.clone());
+            let disconnect = disconnect.clone();
+            tokio::spawn(async move {
+                let _own = match own {
+                    Ok(own) => Some(own),
+                    Err(e) => {
+                        warn!(error = format!("{e:#}"), "LunaCast's own Windows receiver didn't start");
+                        None
+                    }
+                };
+                run(cfg, media, status, disconnect, stop_rx, direct_rx).await;
+            })
+        } else {
             drop(direct_rx);
             tokio::spawn(crate::windows_receiver::run(cfg, media, status, disconnect.clone(), stop_rx))
         };

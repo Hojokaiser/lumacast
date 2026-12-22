@@ -91,6 +91,8 @@ name, Lumacast.
 - Linux: [GStreamer](https://gstreamer.freedesktop.org/) (LGPL), including its `openh264dec` and
   `dvdlpcmdec` elements. No FFmpeg is bundled.
 - AAC-LC sound: [Symphonia](https://github.com/pdeljanov/Symphonia)'s AAC decoder (MPL-2.0).
+- Windows, experimental own receiver: the way to make Windows advertise a Miracast display was found by
+  [castaway](https://github.com/schlarpc/castaway) (MIT), see [castaway #410](https://github.com/schlarpc/castaway/issues/410).
 - [Slint](https://slint.dev) for the interface, and the [Inter](https://rsms.me/inter/) font (SIL Open Font License).
 
 ## License

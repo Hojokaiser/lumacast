@@ -116,6 +116,7 @@ pub enum RowId {
     Picture,
     /// Linux and Windows: the window takes the picture's shape while casting.
     FitWindow,
+    OwnReceiver,
     Fps,
     Latency,
     Audio,
@@ -916,6 +917,7 @@ impl UiState {
             RowId::Uibc => self.cfg.input.uibc = !self.cfg.input.uibc,
             RowId::Fullscreen => self.cfg.ui.fullscreen = !self.cfg.ui.fullscreen,
             RowId::FitWindow => self.cfg.ui.fit_window = !self.cfg.ui.fit_window,
+            RowId::OwnReceiver => self.cfg.receiver.windows_own = !self.cfg.receiver.windows_own,
             _ => {}
         }
     }
@@ -941,6 +943,13 @@ impl UiState {
                 if self.platform != Platform::AndroidTv {
                     rows.push(
                         Row::new(RowId::Fullscreen, RowKind::Toggle, "Full screen").hint("Like a TV").on(cfg.ui.fullscreen),
+                    );
+                }
+                if self.platform == Platform::Windows {
+                    rows.push(
+                        Row::new(RowId::OwnReceiver, RowKind::Toggle, "LunaCast's own receiver")
+                            .hint("Experimental. Off: Windows' receiver")
+                            .on(cfg.receiver.windows_own),
                     );
                 }
                 if let Some(phones) = &self.phones {

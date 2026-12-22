@@ -15,7 +15,6 @@ pub mod commands;
 #[cfg(target_os = "linux")]
 mod video_gst;
 #[cfg(windows)]
-#[allow(dead_code)] // for LunaCast's own Windows receiver (not used yet: Windows' receiver plays phones)
 mod openh264_win;
 #[cfg(windows)]
 mod windows_media;
@@ -44,6 +43,14 @@ pub fn run_desktop() -> anyhow::Result<()> {
     #[cfg(windows)]
     let (platform, media) = {
         app::follow_p2p_state();
+        // LunaCast's own receiver decodes with Cisco's OpenH264, fetched from Cisco once.
+        if lumacast_receiver::config::load(&config_path).is_ok_and(|c| c.receiver.windows_own) {
+            std::thread::spawn(|| {
+                if let Err(e) = openh264_win::ensure_installed() {
+                    tracing::warn!(error = format!("{e:#}"), "OpenH264 is not installed yet");
+                }
+            });
+        }
         (state::Platform::Windows, app::frame_backend(windows_media::WindowsMedia::new))
     };
     #[cfg(not(any(target_os = "linux", windows)))]

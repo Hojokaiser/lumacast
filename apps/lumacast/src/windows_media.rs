@@ -1,6 +1,6 @@
-//! Windows: LunaCast's own playback with Cisco's OpenH264 and WASAPI. Not used yet: phones and
-//! Win + K currently connect through Windows' own Miracast receiver, which decodes the stream
-//! itself and only hands frames to `frame_output`.
+//! Windows: LunaCast's own playback with Cisco's OpenH264 and WASAPI. Used by the experimental
+//! own receiver (`lumacast_receiver` windows_own.rs). With Windows' own Miracast receiver,
+//! Windows decodes the stream itself and only hands frames to `frame_output`.
 //!
 //! RTP/MPEG-TS arrives on UDP and `lumacast_receiver::ts` splits it into H.264 and LPCM.
 //! Cisco's OpenH264 decodes the video (downloaded from Cisco, see `openh264_win`); frames are
@@ -62,6 +62,10 @@ impl Drop for Playing {
 }
 
 impl MediaBackend for WindowsMedia {
+    fn plays_aac(&self) -> bool {
+        true
+    }
+
     fn frame_output(&self) -> Option<lumacast_receiver::media::FrameOutput> {
         let on_frame = self.on_frame.clone();
         Some(Arc::new(move |width, height, rgba: Vec<u8>| {
