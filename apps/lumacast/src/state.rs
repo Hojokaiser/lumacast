@@ -1102,11 +1102,12 @@ impl UiState {
                 Row::new(RowId::Static, RowKind::KeyValue, "Cast mode").value("Over your network (MICE), Wi-Fi Direct fallback"),
                 Row::new(RowId::Static, RowKind::KeyValue, "Video").value(match self.platform {
                     Platform::AndroidTv => "H.264 up to 1080p60 (Android's decoder)",
+                    Platform::Windows if cfg_own(self) => "H.264 up to 1080p60, decoded by Cisco's OpenH264",
                     Platform::Windows => "H.264, decoded by Windows (licensed by Microsoft)",
                     Platform::Linux => "H.264 up to 1080p60, decoded by Cisco's OpenH264",
                 }),
                 Row::new(RowId::Static, RowKind::KeyValue, "Sound").value(match self.platform {
-                    Platform::Windows => "Decoded by Windows (licensed by Microsoft)",
+                    Platform::Windows if !cfg_own(self) => "Decoded by Windows (licensed by Microsoft)",
                     _ => "LPCM or AAC-LC, 48 kHz stereo (royalty-free)",
                 }),
                 Row::new(RowId::Static, RowKind::KeyValue, "App").value(match self.platform {
@@ -1116,12 +1117,12 @@ impl UiState {
                     Platform::Windows => "Windows app",
                 }),
                 ];
-                if self.platform == Platform::Linux {
+                if self.platform == Platform::Linux || cfg_own(self) {
                     // Required credit for Cisco's binary (packaging/openh264).
                     rows.push(Row::new(RowId::Static, RowKind::Note, "").value("OpenH264 Video Codec provided by Cisco Systems, Inc."));
                 }
                 rows.push(Row::new(RowId::Static, RowKind::Note, "").value(match self.platform {
-                    Platform::Linux => "Also uses GStreamer (LGPL), Symphonia (AAC-LC, MPL-2.0), Slint and the Inter font (OFL). Free and open source.",
+                    Platform::Windows if cfg_own(self) => "Own receiver: the method was found by castaway (MIT). Also uses Symphonia (AAC-LC, MPL-2.0), Slint and the Inter font (OFL). Free and open source.",
                     Platform::Windows => "Uses Windows' own Miracast receiver, Slint and the Inter font (OFL). Free and open source.",
                     _ => "Also uses Symphonia (AAC-LC, MPL-2.0), Slint and the Inter font (OFL). Free and open source.",
                 }));
@@ -1652,4 +1653,9 @@ mod tests {
         assert!(!s.cfg.wifi.p2p_advertise);
         assert_eq!(s.phones, Some(Phones::Off));
     }
+}
+
+/// Windows with LunaCast's own receiver switched on (experimental).
+fn cfg_own(state: &UiState) -> bool {
+    state.platform == Platform::Windows && state.cfg.receiver.windows_own
 }

@@ -12,12 +12,10 @@ pub mod state;
 mod trim;
 #[cfg(target_os = "linux")]
 pub mod commands;
-#[cfg(target_os = "linux")]
-mod video_gst;
-#[cfg(windows)]
-mod openh264_win;
-#[cfg(windows)]
-mod windows_media;
+#[cfg(any(target_os = "linux", windows))]
+mod openh264;
+#[cfg(any(target_os = "linux", windows))]
+mod own_media;
 
 slint::include_modules!();
 
@@ -38,7 +36,7 @@ pub fn run_desktop() -> anyhow::Result<()> {
     #[cfg(target_os = "linux")]
     let (platform, media) = {
         app::follow_phone_state();
-        (state::Platform::Linux, app::frame_backend(video_gst::GstAppSink::new))
+        (state::Platform::Linux, app::frame_backend(own_media::OwnMedia::new))
     };
     #[cfg(windows)]
     let (platform, media) = {
@@ -46,12 +44,12 @@ pub fn run_desktop() -> anyhow::Result<()> {
         // LunaCast's own receiver decodes with Cisco's OpenH264, fetched from Cisco once.
         if lumacast_receiver::config::load(&config_path).is_ok_and(|c| c.receiver.windows_own) {
             std::thread::spawn(|| {
-                if let Err(e) = openh264_win::ensure_installed() {
+                if let Err(e) = openh264::ensure_installed() {
                     tracing::warn!(error = format!("{e:#}"), "OpenH264 is not installed yet");
                 }
             });
         }
-        (state::Platform::Windows, app::frame_backend(windows_media::WindowsMedia::new))
+        (state::Platform::Windows, app::frame_backend(own_media::OwnMedia::new))
     };
     #[cfg(not(any(target_os = "linux", windows)))]
     let (platform, media): (_, std::sync::Arc<dyn lumacast_receiver::MediaBackend>) =

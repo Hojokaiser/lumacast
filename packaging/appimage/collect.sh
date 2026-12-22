@@ -1,28 +1,19 @@
 #!/bin/bash
 # Runs INSIDE the Flatpak runtime (org.freedesktop.Platform 25.08):
-# copies the LunaCast programs, the GStreamer plugins they use and every library they need,
+# copies the LunaCast program and every library it needs,
 # down to glibc, into an AppDir. Then it runs on any distribution with nothing installed.
 #   collect.sh <flatpak build dir>/files <AppDir>
 set -euo pipefail
 app="$1"; out="$2"
-gst=/usr/lib/x86_64-linux-gnu/gstreamer-1.0
-rm -rf "$out"; mkdir -p "$out/bin" "$out/lib/gstreamer-1.0" "$out/libexec"
+rm -rf "$out"; mkdir -p "$out/bin" "$out/lib"
 cp "$app/bin/lumacast" "$out/bin/"
 # bzip2 unpacks Cisco's OpenH264 on the first start (AppRun). The download itself uses the
 # host's curl or wget: bundling curl would add about 12 MB of libraries.
 cp /usr/bin/bzip2 "$out/bin/"
-# Only the plugins the playback pipeline uses (see crates/receiver/src/media.rs).
-# Sound is Miracast LPCM (stream type 0x83, decoded by dvdlpcmdec), so no FFmpeg is needed.
-for p in coreelements udp rtpmanager rtp mpegtsdemux videoparsersbad audioparsers playback \
-         typefindfunctions audioconvert audioresample videoconvertscale autodetect app \
-         pulseaudio alsa volume dvdlpcmdec; do
-    cp "$gst/libgst$p.so" "$out/lib/gstreamer-1.0/"
-done
-# openh264dec, built with the app (packaging/openh264). Cisco's library itself is not bundled.
-cp "$app/lib/gstreamer-1.0/libgstopenh264.so" "$out/lib/gstreamer-1.0/"
-# Libraries Slint loads with dlopen, so ldd can't see them.
-extras=$(ls /usr/lib/x86_64-linux-gnu/{libwayland-client,libwayland-cursor,libxkbcommon,libxkbcommon-x11,libX11-xcb,libX11,libXcursor,libXi,libXrandr,libxcb}.so.? 2>/dev/null)
-for f in "$out"/bin/* "$out"/lib/gstreamer-1.0/*.so $extras; do
+# Libraries loaded with dlopen, so ldd can't see them: Slint's window system libraries, and
+# libpulse-simple for sound (it talks to PulseAudio or PipeWire on the host).
+extras=$(ls /usr/lib/x86_64-linux-gnu/{libwayland-client,libwayland-cursor,libxkbcommon,libxkbcommon-x11,libX11-xcb,libX11,libXcursor,libXi,libXrandr,libxcb,libpulse-simple}.so.? 2>/dev/null)
+for f in "$out"/bin/* $extras; do
     ldd "$f" | awk '/=> \//{print $3} /^\t\/.*ld-linux/{print $1}'
     echo "$f" | grep -v "^$out" || true
 done | sort -u | while read -r lib; do

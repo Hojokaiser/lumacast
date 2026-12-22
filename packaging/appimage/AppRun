@@ -4,8 +4,6 @@
 # starts (the admin password prompt) use the host's own libraries.
 # The AppImage runtime sets APPDIR.
 here="${APPDIR:-$(dirname "$(readlink -f "$0")")}"
-export GST_PLUGIN_SYSTEM_PATH_1_0="$here/lib/gstreamer-1.0" GST_PLUGIN_PATH_1_0=""
-export GST_REGISTRY_FORK=no GST_REGISTRY_1_0="${XDG_CACHE_HOME:-$HOME/.cache}/lumacast/gst-registry.bin"
 # Draw without the GPU: no graphics drivers to carry, works with every GPU.
 export SLINT_BACKEND="${SLINT_BACKEND:-winit-software}"
 export XKB_CONFIG_ROOT="$here/share/xkb" XLOCALEDIR="$here/share/x11-locale"
@@ -32,8 +30,6 @@ if [ ! -f "$oh/libopenh264.so.7" ]; then
             echo "$sum  $tmp/$name" | sha256sum -c - >/dev/null 2>&1 &&
             run bzip2 -dc "$tmp/$name" > "$tmp/lib"; then
             chmod 644 "$tmp/lib" && mv "$tmp/lib" "$oh/libopenh264.so.7"
-            # GStreamer remembers plugins that failed to load: look again.
-            rm -f "$GST_REGISTRY_1_0"
             echo "Video is licensed by Cisco: OpenH264 Video Codec provided by Cisco Systems, Inc." > "$oh/NOTICE"
         else
             echo "LunaCast: could not download OpenH264; video needs it. Start LunaCast again when online." >&2

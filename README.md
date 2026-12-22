@@ -56,12 +56,13 @@ On Linux there are two choices:
 | | Codec | Decoded by |
 |---|---|---|
 | **Video** | H.264 | **Cisco's OpenH264** |
-| **Sound** | LPCM, 48 kHz stereo (required by Miracast) | GStreamer |
+| **Sound** | LPCM, 48 kHz stereo (required by Miracast) | LunaCast itself |
 | **Sound** | AAC-LC, 48 kHz stereo | LunaCast itself, with [Symphonia](https://github.com/pdeljanov/Symphonia)'s LC-only decoder |
 
-That's on Linux. **On Windows**, phones and Win + K connect through Windows' own Miracast
-receiver, because Windows doesn't let apps run one themselves. Windows then decodes the stream
-with its own decoders, which Microsoft licenses, and LunaCast shows the picture.
+That's on Linux, and on Windows with the experimental "LunaCast's own receiver" switched on.
+LunaCast plays the stream itself, with no GStreamer or FFmpeg. **On Windows by default**, phones
+and Win + K connect through Windows' own Miracast receiver, which decodes the stream with
+Microsoft's licensed decoders, and LunaCast shows the picture.
 
 OpenH264 is fetched from Cisco once (about 0.5 MB): by Flatpak while installing, or by the AppImage
 on its first start, so the PC needs internet once. Cisco pays the H.264 patent
@@ -88,8 +89,6 @@ name, Lumacast.
 ## Credits
 
 - OpenH264 Video Codec provided by Cisco Systems, Inc. ([license](https://www.openh264.org/BINARY_LICENSE.txt))
-- Linux: [GStreamer](https://gstreamer.freedesktop.org/) (LGPL), including its `openh264dec` and
-  `dvdlpcmdec` elements. No FFmpeg is bundled.
 - AAC-LC sound: [Symphonia](https://github.com/pdeljanov/Symphonia)'s AAC decoder (MPL-2.0).
 - Windows, experimental own receiver: the way to make Windows advertise a Miracast display was found by
   [castaway](https://github.com/schlarpc/castaway) (MIT), see [castaway #410](https://github.com/schlarpc/castaway/issues/410).

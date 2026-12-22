@@ -20,6 +20,7 @@ pub mod ts;
 pub mod wifi_hardware;
 pub mod adapters;
 pub mod aac;
+pub mod reorder;
 #[cfg(windows)]
 mod windows_receiver;
 #[cfg(windows)]
