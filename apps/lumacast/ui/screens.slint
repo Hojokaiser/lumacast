@@ -4,21 +4,39 @@ import { Pill, Chip, Kbd, OptionChip, Toggle, Stepper } from "widgets.slint";
 
 // ---------------------------------------------------------------- Ready
 
-// The LunaCast icon and the receiver's name, as phones and PCs list it.
-component ReceiverName inherits HorizontalLayout {
-    in property <string> name;
-    spacing: 0.5rem;
-    Image {
-        source: @image-url("icons/lumacast.svg");
-        width: 2.2rem;
-        height: 2.2rem;
-    }
+// One line of the "how to cast" list: the system, then what to use there.
+component CastWay inherits HorizontalLayout {
+    in property <string> system;
+    in property <string> way;
+    in property <bool> keys;
+    spacing: 1.2rem;
     Text {
-        text: root.name;
+        width: 9rem;
+        text: root.system;
         color: Theme.fg;
-        font-size: 1.6rem;
-        font-weight: 700;
+        font-size: 1.5rem;
+        font-weight: 600;
+        horizontal-alignment: right;
         vertical-alignment: center;
+    }
+    HorizontalLayout {
+        width: 22rem;
+        alignment: start;
+        spacing: 0.4rem;
+        if root.keys: Kbd { text: "Win"; }
+        if root.keys: Text {
+            text: "+";
+            color: Theme.muted;
+            font-size: 1.5rem;
+            vertical-alignment: center;
+        }
+        if root.keys: Kbd { text: "K"; }
+        if !root.keys: Text {
+            text: root.way;
+            color: Theme.muted;
+            font-size: 1.5rem;
+            vertical-alignment: center;
+        }
     }
 }
 
@@ -38,19 +56,39 @@ export component ReadyScreen inherits Rectangle {
 
     VerticalLayout {
         alignment: center;
-        spacing: 1.1rem;
+        spacing: 0.8rem;
         padding: 3rem;
 
-        // "Ready to receive on Wi-Fi · 192.168.1.20"
         HorizontalLayout {
             alignment: center;
-            spacing: 0.8rem;
-            padding-bottom: 0.8rem;
+            Image {
+                source: @image-url("icons/lumacast.svg");
+                width: 7rem;
+                height: 7rem;
+            }
+        }
+        Text {
+            text: "On your device, choose";
+            color: Theme.muted;
+            font-size: 1.5rem;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: root.name;
+            color: Theme.fg;
+            font-size: 3.8rem;
+            font-weight: 800;
+            horizontal-alignment: center;
+        }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 0.6rem;
+            padding-bottom: 1.2rem;
             VerticalLayout {
                 alignment: center;
                 Rectangle {
-                    width: 1.1rem;
-                    height: 1.1rem;
+                    width: 0.8rem;
+                    height: 0.8rem;
                     border-radius: self.width / 2;
                     background: root.status-error ? Theme.error : Theme.accent;
                     opacity: root.status-error ? 1 : 0.6 + 0.4 * sin(animation-tick() / 1s * 180deg);
@@ -59,59 +97,25 @@ export component ReadyScreen inherits Rectangle {
             Text {
                 text: root.status;
                 color: root.status-error ? Theme.error : Theme.accent;
-                font-size: 2.4rem;
-                font-weight: 700;
+                font-size: 1.3rem;
+                font-weight: 600;
             }
         }
-        // Only the ways to cast that work here: Win + K and phones need Wi-Fi Direct;
-        // GNOME Network Displays works over the network. The receiver's name, with its icon,
-        // ends the first line, so it reads as one sentence.
-        if root.windows-finds-it: HorizontalLayout {
-            alignment: center;
-            spacing: 0.5rem;
-            Text {
-                text: "On Windows press";
-                color: Theme.muted;
-                font-size: 1.6rem;
-                vertical-alignment: center;
-            }
-            Kbd { text: "Win"; }
-            Text {
-                text: "+";
-                color: Theme.muted;
-                font-size: 1.6rem;
-                vertical-alignment: center;
-            }
-            Kbd { text: "K"; }
-            Text {
-                text: "and choose";
-                color: Theme.muted;
-                font-size: 1.6rem;
-                vertical-alignment: center;
-            }
-            ReceiverName { name: root.name; }
-        }
-        if root.windows-finds-it: Text {
-            text: "On a phone use Smart View or Screen Cast";
-            color: Theme.muted;
-            font-size: 1.6rem;
-            horizontal-alignment: center;
-        }
+        // Only the ways that work here: Windows and Android find this device over
+        // Wi-Fi Direct; GNOME Network Displays works over the network.
         HorizontalLayout {
             alignment: center;
-            spacing: 0.5rem;
-            Text {
-                text: root.windows-finds-it ? "On Linux use GNOME Network Displays" : "On Linux use GNOME Network Displays and choose";
-                color: Theme.muted;
-                font-size: 1.6rem;
-                vertical-alignment: center;
+            VerticalLayout {
+                spacing: 0.7rem;
+                if root.windows-finds-it: CastWay { system: "Windows"; keys: true; }
+                if root.windows-finds-it: CastWay { system: "Android"; way: "Cast or Screen mirroring"; }
+                CastWay { system: "Linux"; way: "GNOME Network Displays"; }
             }
-            if !root.windows-finds-it: ReceiverName { name: root.name; }
         }
         if root.error != "": Text {
             text: root.error;
             color: Theme.error;
-            font-size: 1.3rem;
+            font-size: 1.2rem;
             horizontal-alignment: center;
             wrap: word-wrap;
         }
@@ -128,17 +132,17 @@ export component ReadyScreen inherits Rectangle {
                 dot-color: root.keyboard-mouse-on ? Theme.ok : Theme.error;
             }
         }
-        HorizontalLayout {
-            alignment: center;
-            padding-top: 2rem;
-            Pill {
-                text: "Settings";
-                icon: @image-url("icons/gear.svg");
-                focused: true;
-                clicked => {
-                    root.settings();
-                }
-            }
+    }
+
+    settings-button := Pill {
+        width: self.preferred-width;
+        x: root.width - self.width - 2rem;
+        y: 2rem;
+        text: "Settings";
+        icon: @image-url("icons/gear.svg");
+        focused: true;
+        clicked => {
+            root.settings();
         }
     }
 

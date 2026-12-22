@@ -17,23 +17,23 @@ Both contain everything LunaCast needs except Cisco's free H.264 video decoder
 Cisco's license covers the H.264 patent fees, and nobody has to pay anything.
 Sound is LPCM or AAC-LC (royalty-free). OpenH264 Video Codec provided by Cisco Systems, Inc.
 
-A. lumacast-2026.12.22.12.27-linux.AppImage  (simplest; nothing to install)
+A. lumacast-2026.12.22.13.29-linux.AppImage  (simplest; nothing to install)
    1. Copy the file to a folder you will keep, such as your home folder.
    2. Right-click it > Properties > switch on "Allow executing as program"
       (or "Executable as Program"). Then double-click it.
       In a terminal instead:
-          chmod +x lumacast-2026.12.22.12.27-linux.AppImage
-          ./lumacast-2026.12.22.12.27-linux.AppImage
+          chmod +x lumacast-2026.12.22.13.29-linux.AppImage
+          ./lumacast-2026.12.22.13.29-linux.AppImage
    3. The first start downloads Cisco's decoder (about 0.6 MB). If the PC was offline,
       start LunaCast again once it is online.
 
-B. The folder lumacast-2026.12.22.12.27-flatpak  (for Linux with Flatpak)
+B. The folder lumacast-2026.12.22.13.29-flatpak  (for Linux with Flatpak)
    1. Only if your Linux has no Flatpak yet (Ubuntu, for example): install Flatpak
       with the app store or "sudo apt install flatpak". Fedora, Mint and many others have it.
    2. Open a terminal in that folder and install the three files in this order:
           flatpak install --user -y 1-freedesktop-platform.flatpak
           flatpak install --user -y 2-freedesktop-graphics.flatpak
-          flatpak install --user -y 3-lumacast-2026.12.22.12.27.flatpak
+          flatpak install --user -y 3-lumacast-2026.12.22.13.29.flatpak
    3. Install Cisco's H.264 decoder (needs internet once):
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y flathub org.freedesktop.Platform.openh264//2.5.1
@@ -57,7 +57,7 @@ Phones need a Wi-Fi adapter in the PC that supports Wi-Fi Direct. Keep Wi-Fi swi
 also when the PC uses a network cable.
 
 
-WINDOWS PC     lumacast-2026.12.22.12.27-windows.exe
+WINDOWS PC     lumacast-2026.12.22.13.29-windows.exe
 -----------------------------------------
 Windows 10 (version 2004 or newer) or Windows 11, 64-bit. There is no installer.
 
