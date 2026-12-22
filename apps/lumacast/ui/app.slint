@@ -38,6 +38,7 @@ export component AppWindow inherits Window {
     in property <string> corner-text;
     in property <string> error-text;
     in property <bool> windows-finds-it: true;
+    in property <bool> keyboard-mouse-on;
 
     in property <string> source-name;
     in property <[StepItem]> steps;
@@ -53,6 +54,8 @@ export component AppWindow inherits Window {
     in property <int> cast-focus;
     in property <string> cast-stats;
     in property <bool> uibc-on;
+    // The casting PC takes this device's keyboard and mouse right now.
+    in property <bool> control-active;
     in property <string> toast;
 
     in property <int> tab;
@@ -67,6 +70,11 @@ export component AppWindow inherits Window {
     callback open-settings();
     callback cancel-clicked();
     callback screen-clicked();
+    // Keyboard and mouse for the casting PC: key text and pressed or released; pointer
+    // kind (0 move, 1 down, 2 up), button (0 left, 1 right, 2 middle), position and area.
+    callback input-key(string, bool);
+    callback input-pointer(int, int, length, length, length, length);
+    callback input-wheel(int);
     callback cast-button(int);
     callback tab-clicked(int);
     callback row-clicked(int);
@@ -81,7 +89,28 @@ export component AppWindow inherits Window {
     forward-focus: main;
 
     main := FocusScope {
+        key-released(event) => {
+            if (root.screen == 2 && root.control-active && !root.overlay) {
+                root.input-key(event.text, false);
+                return accept;
+            }
+            reject
+        }
         key-pressed(event) => {
+            // While the PC takes keyboard input, every key goes to it, except F11 (full
+            // screen) and Ctrl + Alt + Esc, which brings up LunaCast's own controls.
+            if (root.screen == 2 && root.control-active && !root.overlay) {
+                if (event.text == Key.F11) {
+                    root.key("fullscreen");
+                    return accept;
+                }
+                if (event.text == Key.Escape && event.modifiers.control && event.modifiers.alt) {
+                    root.key("any");
+                    return accept;
+                }
+                root.input-key(event.text, true);
+                return accept;
+            }
             if (event.text == Key.UpArrow) {
                 root.key("up");
                 return accept;
@@ -125,6 +154,7 @@ export component AppWindow inherits Window {
             corner: root.corner-text;
             error: root.error-text;
             windows-finds-it: root.windows-finds-it;
+            keyboard-mouse-on: root.keyboard-mouse-on;
             settings => { root.open-settings(); }
         }
         if root.screen == 1: ConnectingScreen {
@@ -145,9 +175,12 @@ export component AppWindow inherits Window {
             source: root.source-name;
             stats: root.cast-stats;
             uibc: root.uibc-on;
+            control: root.control-active;
             toast: root.toast;
             button(b) => { root.cast-button(b); }
             clicked => { root.screen-clicked(); }
+            pointer(kind, button, x, y, w, h) => { root.input-pointer(kind, button, x, y, w, h); }
+            wheel(notches) => { root.input-wheel(notches); }
         }
         if root.screen == 3: SettingsScreen {
             tab: root.tab;

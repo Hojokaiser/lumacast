@@ -48,6 +48,7 @@ export component Pill inherits Rectangle {
 export component Chip inherits Rectangle {
     in property <string> text;
     in property <bool> dot;
+    in property <color> dot-color: Theme.ok;
     height: 2.6rem;
     border-radius: self.height / 2;
     background: Theme.panel;
@@ -63,7 +64,7 @@ export component Chip inherits Rectangle {
                 width: 0.7rem;
                 height: 0.7rem;
                 border-radius: 0.35rem;
-                background: Theme.ok;
+                background: root.dot-color;
             }
         }
         Text {

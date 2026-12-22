@@ -23,6 +23,14 @@ the setting off brings everything back the way it was.
       %LOCALAPPDATA%\Lumacast\lumacast.log
 
    (Paste that path into the File Explorer address bar.)
-7. Start Linux again and send me the log and what you saw at step 4.
+7. Start Linux again and send me the log and what you saw at step 4
+   (and at step 8, if you tried it).
+
+KEYBOARD AND MOUSE (if another Windows PC is around)
+8. Cast to LunaCast with Win + K from that other PC, with "Allow control"
+   on (Settings > Keyboard & mouse). Then, on the LunaCast PC:
+   move the mouse, click, right-click, scroll, and type into Notepad on the
+   casting PC. Press Ctrl + Alt + Esc to get LunaCast's own controls back.
+   Note what works.
 
 To go back: switch "LunaCast's own receiver" off again.

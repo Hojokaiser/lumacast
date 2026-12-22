@@ -362,9 +362,9 @@ async fn run_session(
     let mut sink = WfdSink::new(sink_cfg, target.ip().to_string());
     let mut decoder = rtsp::Decoder::new();
     let mut playback: Option<Box<dyn MediaSession>> = None;
-    let mut uibc_port: Option<u16> = None;
-    // Held for the input-capture module, which will write UIBC packets here.
-    let mut uibc_link: Option<TcpStream> = None;
+    let mut uibc_cap: Option<wfd_core::UibcCapability> = None;
+    // Sends the user's keyboard and mouse to the source while the source accepts them.
+    let mut uibc_link: Option<UibcLink> = None;
     let mut buf = vec![0u8; 16 * 1024];
     let mut announced_setup = false;
     // The first key frame is often sent before playback listens, and phones repeat it only
@@ -419,16 +419,14 @@ async fn run_session(
                     Event::StopMedia => playback = None,
                     Event::UibcAvailable(cap) => {
                         info!(?cap, "source offers keyboard/mouse back-channel");
-                        uibc_port = cap.port;
+                        uibc_cap = Some(cap);
                     }
-                    Event::UibcEnabled(true) if cfg.input.uibc => {
-                        if let Some(port) = uibc_port {
-                            match TcpStream::connect((target.ip(), port)).await {
-                                Ok(s) => {
-                                    info!(port, "UIBC connected");
-                                    uibc_link = Some(s);
-                                }
-                                Err(e) => warn!(port, error = %e, "UIBC connect failed"),
+                    Event::UibcEnabled(true) if cfg.input.uibc && uibc_link.is_none() => {
+                        if let Some(cap) = uibc_cap.clone() {
+                            let stream_size = sink.negotiated_video().map_or((1920, 1080), |v| (v.width, v.height));
+                            match UibcLink::open(target.ip(), &cap, stream_size).await {
+                                Ok(link) => uibc_link = Some(link),
+                                Err(e) => warn!(port = ?cap.port, error = %e, "UIBC connect failed"),
                             }
                         }
                     }
@@ -444,4 +442,45 @@ async fn run_session(
     }
     drop((playback, uibc_link));
     Ok(())
+}
+
+/// The open UIBC connection: input from [`crate::input::send`] goes out as UIBC packets
+/// until this is dropped.
+struct UibcLink {
+    task: JoinHandle<()>,
+}
+
+impl UibcLink {
+    async fn open(ip: std::net::IpAddr, cap: &wfd_core::UibcCapability, stream: (u16, u16)) -> Result<Self> {
+        let port = cap.port.ok_or_else(|| anyhow::anyhow!("source gave no UIBC port"))?;
+        let mut tcp = TcpStream::connect((ip, port)).await?;
+        tcp.set_nodelay(true).ok();
+        info!(port, generic = cap.generic, hidc = cap.hidc, ?stream, "UIBC connected: keyboard and mouse go to the source");
+        let mut encoder = crate::input::Encoder::new(cap.generic || !cap.hidc, cap.hidc, stream);
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        crate::input::set_sink(Some(tx));
+        let task = tokio::spawn(async move {
+            for packet in encoder.start() {
+                if tcp.write_all(&packet).await.is_err() {
+                    return;
+                }
+            }
+            while let Some(event) = rx.recv().await {
+                for packet in encoder.encode(event) {
+                    if let Err(e) = tcp.write_all(&packet).await {
+                        warn!(error = %e, "UIBC connection lost");
+                        return;
+                    }
+                }
+            }
+        });
+        Ok(Self { task })
+    }
+}
+
+impl Drop for UibcLink {
+    fn drop(&mut self) {
+        crate::input::set_sink(None);
+        self.task.abort();
+    }
 }

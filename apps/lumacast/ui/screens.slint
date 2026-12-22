@@ -4,9 +4,28 @@ import { Pill, Chip, Kbd, OptionChip, Toggle, Stepper } from "widgets.slint";
 
 // ---------------------------------------------------------------- Ready
 
+// The LunaCast icon and the receiver's name, as phones and PCs list it.
+component ReceiverName inherits HorizontalLayout {
+    in property <string> name;
+    spacing: 0.5rem;
+    Image {
+        source: @image-url("icons/lumacast.svg");
+        width: 2.2rem;
+        height: 2.2rem;
+    }
+    Text {
+        text: root.name;
+        color: Theme.fg;
+        font-size: 1.6rem;
+        font-weight: 700;
+        vertical-alignment: center;
+    }
+}
+
 export component ReadyScreen inherits Rectangle {
     // False when this device can't announce itself to phones and Win + K.
     in property <bool> windows-finds-it: true;
+    in property <bool> keyboard-mouse-on;
     in property <string> name;
     in property <string> status;
     in property <bool> status-error;
@@ -19,34 +38,20 @@ export component ReadyScreen inherits Rectangle {
 
     VerticalLayout {
         alignment: center;
-        spacing: 0.9rem;
+        spacing: 1.1rem;
         padding: 3rem;
 
-        HorizontalLayout {
-            alignment: center;
-            padding-bottom: 0.6rem;
-            Image {
-                source: @image-url("icons/lumacast.svg");
-                width: 7.5rem;
-                height: 7.5rem;
-            }
-        }
-        Text {
-            text: root.name;
-            color: Theme.fg;
-            font-size: 4.4rem;
-            font-weight: 800;
-            horizontal-alignment: center;
-        }
+        // "Ready to receive on Wi-Fi · 192.168.1.20"
         HorizontalLayout {
             alignment: center;
             spacing: 0.8rem;
+            padding-bottom: 0.8rem;
             VerticalLayout {
                 alignment: center;
                 Rectangle {
-                    width: 1rem;
-                    height: 1rem;
-                    border-radius: 0.5rem;
+                    width: 1.1rem;
+                    height: 1.1rem;
+                    border-radius: self.width / 2;
                     background: root.status-error ? Theme.error : Theme.accent;
                     opacity: root.status-error ? 1 : 0.6 + 0.4 * sin(animation-tick() / 1s * 180deg);
                 }
@@ -54,46 +59,54 @@ export component ReadyScreen inherits Rectangle {
             Text {
                 text: root.status;
                 color: root.status-error ? Theme.error : Theme.accent;
-                font-size: 1.9rem;
-                font-weight: 600;
+                font-size: 2.4rem;
+                font-weight: 700;
             }
         }
-        if !root.windows-finds-it: Text {
-            text: "On a Linux PC on this network, cast with GNOME Network Displays";
-            color: Theme.muted;
-            font-size: 1.45rem;
-            horizontal-alignment: center;
-        }
+        // Only the ways to cast that work here: Win + K and phones need Wi-Fi Direct;
+        // GNOME Network Displays works over the network. The receiver's name, with its icon,
+        // ends the first line, so it reads as one sentence.
         if root.windows-finds-it: HorizontalLayout {
             alignment: center;
             spacing: 0.5rem;
             Text {
-                text: "On a Windows PC press";
+                text: "On Windows press";
                 color: Theme.muted;
-                font-size: 1.45rem;
+                font-size: 1.6rem;
                 vertical-alignment: center;
             }
             Kbd { text: "Win"; }
             Text {
                 text: "+";
                 color: Theme.muted;
-                font-size: 1.45rem;
+                font-size: 1.6rem;
                 vertical-alignment: center;
             }
             Kbd { text: "K"; }
             Text {
                 text: "and choose";
                 color: Theme.muted;
-                font-size: 1.45rem;
+                font-size: 1.6rem;
                 vertical-alignment: center;
             }
+            ReceiverName { name: root.name; }
+        }
+        if root.windows-finds-it: Text {
+            text: "On a phone use Smart View or Screen Cast";
+            color: Theme.muted;
+            font-size: 1.6rem;
+            horizontal-alignment: center;
+        }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 0.5rem;
             Text {
-                text: root.name;
-                color: Theme.fg;
-                font-size: 1.45rem;
-                font-weight: 700;
+                text: root.windows-finds-it ? "On Linux use GNOME Network Displays" : "On Linux use GNOME Network Displays and choose";
+                color: Theme.muted;
+                font-size: 1.6rem;
                 vertical-alignment: center;
             }
+            if !root.windows-finds-it: ReceiverName { name: root.name; }
         }
         if root.error != "": Text {
             text: root.error;
@@ -108,7 +121,11 @@ export component ReadyScreen inherits Rectangle {
             padding-top: 1.4rem;
             for chip[i] in root.chips: Chip {
                 text: chip;
-                dot: i == 0;
+            }
+            Chip {
+                text: root.keyboard-mouse-on ? "Keyboard & mouse on" : "Keyboard & mouse off";
+                dot: true;
+                dot-color: root.keyboard-mouse-on ? Theme.ok : Theme.error;
             }
         }
         HorizontalLayout {
@@ -240,9 +257,13 @@ export component CastingScreen inherits Rectangle {
     in property <string> source;
     in property <string> stats;
     in property <bool> uibc;
+    // Mouse and keyboard go to the casting PC.
+    in property <bool> control;
     in property <string> toast;
     callback button(int);
     callback clicked();
+    callback pointer(int, int, length, length, length, length);
+    callback wheel(int);
 
     background: black;
 
@@ -262,8 +283,40 @@ export component CastingScreen inherits Rectangle {
         font-size: 1.6rem;
     }
     TouchArea {
+        mouse-cursor: root.control ? MouseCursor.none : MouseCursor.default;
         clicked => {
-            root.clicked();
+            if (!root.control) {
+                root.clicked();
+            }
+        }
+        pointer-event(event) => {
+            if (root.control && (event.kind == PointerEventKind.down || event.kind == PointerEventKind.up)) {
+                root.pointer(
+                    event.kind == PointerEventKind.down ? 1 : 2,
+                    event.button == PointerEventButton.right ? 1 : event.button == PointerEventButton.middle ? 2 : 0,
+                    self.mouse-x, self.mouse-y, self.width, self.height);
+            }
+        }
+        scroll-event(event) => {
+            if (root.control && event.delta-y != 0) {
+                root.wheel(event.delta-y > 0 ? 1 : -1);
+                return accept;
+            }
+            reject
+        }
+        changed mouse-x => {
+            if (root.control) {
+                root.pointer(0, 0, self.mouse-x, self.mouse-y, self.width, self.height);
+            }
+        }
+        changed mouse-y => {
+            if (root.control) {
+                root.pointer(0, 0, self.mouse-x, self.mouse-y, self.width, self.height);
+                // The very top edge brings up LunaCast's own controls.
+                if (!root.overlay && self.mouse-y < 2px) {
+                    root.clicked();
+                }
+            }
         }
     }
 

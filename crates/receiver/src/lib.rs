@@ -7,6 +7,7 @@
 pub mod config;
 pub mod discovery;
 pub mod engine;
+pub mod input;
 #[cfg(target_os = "linux")]
 pub mod linux_setup;
 pub mod media;

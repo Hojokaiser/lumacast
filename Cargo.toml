@@ -19,6 +19,7 @@ license = "MIT OR Apache-2.0"
 [workspace.dependencies]
 wfd-core = { path = "crates/wfd-core" }
 mice = { path = "crates/mice" }
+uibc = { path = "crates/uibc" }
 wifi-config = { path = "crates/wifi-config" }
 lumacast-receiver = { path = "crates/receiver" }
 

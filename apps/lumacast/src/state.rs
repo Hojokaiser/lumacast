@@ -1158,9 +1158,11 @@ impl UiState {
                 .collect()
             }
             3 => vec![
-                Row::new(RowId::Uibc, RowKind::Toggle, "Allow control").hint("Not available yet").on(cfg.input.uibc),
-                Row::new(RowId::Static, RowKind::Card, "Not available yet").value(format!(
-                    "Controlling the casting PC with the keyboard and mouse of this {} isn't built yet. LunaCast tells the PC it can, and opens the connection for it, but doesn't send your keys or mouse moves. The keyboard and mouse still control LunaCast itself.",
+                Row::new(RowId::Uibc, RowKind::Toggle, "Allow control")
+                    .hint("From the next connection")
+                    .on(cfg.input.uibc),
+                Row::new(RowId::Static, RowKind::Card, "Control the casting PC").value(format!(
+                    "While a PC casts, this {}'s keyboard and mouse work on that PC: typing, clicking, right-clicking and scrolling. Press Ctrl + Alt + Esc, or move the mouse to the top edge, for LunaCast's own controls; F11 still switches full screen. Phones usually don't accept it.",
                     self.device_word()
                 )),
             ],
@@ -1203,21 +1205,35 @@ impl UiState {
 
     // ------------------------------------------------------------ ready screen
 
+    /// Small notes under the instructions: only what needs attention (Wi-Fi Direct still starting,
+    /// switched off or failing), then keyboard and mouse. Working Wi-Fi Direct shows as the
+    /// Win + K and phone lines instead, so it isn't repeated here.
     pub fn ready_chips(&self) -> Vec<String> {
-        let radio = &self.cfg.wifi.radio;
-        let channel = radio.effective_channel();
-        let auto = if radio.channel.is_none() { " (auto)" } else { "" };
-        let network = match (&self.device.address, &self.device.link) {
-            (Some(a), Some(link)) => format!("On {link} · {a}"),
-            (Some(a), None) => format!("On your network · {a}"),
-            (None, _) => "Not on a network".into(),
-        };
-        let second = match (&self.win_k, &self.phones) {
-            (Some(w), _) => w.chip(),
-            (None, Some(p)) => p.chip(),
-            (None, None) => format!("{} · ch {channel}{auto} · Wi-Fi {}", band_label(radio.band), gen_number(radio.generation)),
-        };
-        vec![network, second, format!("Keyboard & mouse {}", if self.cfg.input.uibc { "on" } else { "off" })]
+        let mut chips = Vec::new();
+        match (&self.win_k, &self.phones) {
+            (Some(WinK::Visible), _) | (None, Some(Phones::Ready)) | (None, None) => {}
+            (Some(w), _) => chips.push(w.chip()),
+            (None, Some(p)) => chips.push(p.chip()),
+        }
+        chips
+    }
+
+    /// Whether this device's keyboard and mouse may control the casting PC.
+    pub fn keyboard_mouse_on(&self) -> bool {
+        self.cfg.input.uibc && self.platform != Platform::AndroidTv
+    }
+
+    /// Whether phones and Win + K can find this device over Wi-Fi Direct (or are about to).
+    /// False hides those instructions on the home screen.
+    pub fn wifi_direct_works(&self) -> bool {
+        if self.hardware.is_some_and(|h| h.wifi_direct == Some(false)) {
+            return false;
+        }
+        match (&self.win_k, &self.phones) {
+            (Some(w), _) => matches!(w, WinK::Visible | WinK::Starting),
+            (None, Some(p)) => matches!(p, Phones::Ready | Phones::Starting),
+            (None, None) => true,
+        }
     }
 
     /// Android TV and Windows: whether, and how, this receiver appears in Win+K.
@@ -1398,11 +1414,19 @@ impl UiState {
         Some(Row::new(RowId::Static, RowKind::Card, "Phones and Win + K").value(text))
     }
 
-    pub fn status_line(&self) -> (&'static str, bool) {
+    /// "Ready to receive on Wi-Fi · 192.168.1.20": the state and the network in one line.
+    pub fn status_line(&self) -> (String, bool) {
         match &self.status {
-            Status::Starting => ("Starting…", false),
-            Status::Failed(_) => ("Not available", true),
-            _ => ("Ready to cast", false),
+            Status::Starting => ("Starting…".into(), false),
+            Status::Failed(_) => ("Not available".into(), true),
+            _ => (
+                match (&self.device.address, &self.device.link) {
+                    (Some(a), Some(link)) => format!("Ready to receive on {link} · {a}"),
+                    (Some(a), None) => format!("Ready to receive · {a}"),
+                    (None, _) => "Ready, but not on a network".into(),
+                },
+                false,
+            ),
         }
     }
 }
@@ -1607,7 +1631,7 @@ mod tests {
         assert_eq!(s.key(Key::Enter), vec![Effect::Disconnect]);
         s.apply_status(Status::Ready { name: "x".into(), address: Some("10.0.0.2".into()), last_error: None });
         assert_eq!(s.screen, Screen::Ready);
-        assert_eq!(s.ready_chips()[0], "On your network · 10.0.0.2");
+        assert_eq!(s.status_line().0, "Ready to receive · 10.0.0.2");
     }
 
     #[test]
@@ -1617,14 +1641,20 @@ mod tests {
             Config::default(),
             DeviceInfo { address: Some("192.168.1.60".into()), link: Some("Ethernet".into()), ..Default::default() },
         );
-        assert_eq!(s.ready_chips()[0], "On Ethernet · 192.168.1.60");
-        assert_eq!(s.ready_chips()[1], "Phones & Win + K: switch on in Settings");
+        s.apply_status(Status::Ready { name: "x".into(), address: Some("192.168.1.60".into()), last_error: None });
+        assert_eq!(s.status_line().0, "Ready to receive on Ethernet · 192.168.1.60");
+        assert_eq!(s.ready_chips(), ["Phones & Win + K: switch on in Settings"]);
+        assert!(!s.keyboard_mouse_on(), "Android TV doesn't send input");
+        assert!(!s.wifi_direct_works(), "no Win + K or phone instructions yet");
         assert!(s.rows().iter().any(|r| r.label == "Visible in Win + K" && r.value.contains("start-helper.cmd 192.168.1.60")));
         s.win_k = Some(WinK::DriverReady);
         assert!(s.ready_chips().iter().any(|c| c.contains("driver OK")));
         assert!(s.win_k_card().unwrap().value.contains("driver supports this"));
         s.win_k = Some(WinK::Visible);
-        assert_eq!(s.ready_chips()[1], "Visible in Win + K");
+        assert!(s.ready_chips().is_empty(), "working Wi-Fi Direct isn't repeated as a chip");
+        assert!(s.wifi_direct_works());
+        s.hardware = Some(WifiHardware { ghz5: None, ghz6: None, wifi_direct: Some(false), generation: None });
+        assert!(!s.wifi_direct_works(), "no Wi-Fi Direct: no Win + K or phone instructions");
         // Linux has no helper: its chip shows the radio settings instead.
         assert!(state().win_k.is_none());
     }
@@ -1791,10 +1821,10 @@ mod tests {
             Config::default(),
             DeviceInfo { address: Some("192.168.1.70".into()), link: Some("Wi-Fi".into()), ..Default::default() },
         );
-        assert_eq!(s.ready_chips()[1], "Win + K: starting…");
+        assert_eq!(s.ready_chips()[0], "Win + K: starting…");
         assert!(s.rows().iter().any(|r| r.id == RowId::Fullscreen));
         s.win_k = Some(WinK::Failed("Wi-Fi is switched off".into()));
-        assert_eq!(s.ready_chips()[1], "Win + K: not visible");
+        assert_eq!(s.ready_chips()[0], "Win + K: not visible");
         let card = s.rows().into_iter().find(|r| r.label == "Visible in Win + K").unwrap();
         assert!(card.value.contains("this PC") && !card.value.contains("helper"));
         s.tab = 1;

@@ -9,6 +9,7 @@ license.workspace = true
 [dependencies]
 wfd-core.workspace = true
 mice.workspace = true
+uibc.workspace = true
 wifi-config.workspace = true
 
 anyhow.workspace = true

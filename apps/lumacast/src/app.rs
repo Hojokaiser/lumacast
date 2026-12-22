@@ -228,6 +228,9 @@ struct Controller {
     trimmer: RefCell<Trimmer>,
     /// Window size before it took the picture's shape, and the shape it has now.
     fitted: Cell<Option<(slint::LogicalSize, f32)>>,
+    /// The part of the frame on screen, the frame's size and whether it fills the screen:
+    /// maps the mouse to the picture for the casting PC.
+    shown: Cell<Option<(crate::trim::Rect, (u32, u32), bool)>>,
     rows: Rc<VecModel<SettingRow>>,
     chips: Rc<VecModel<SharedString>>,
     steps: Rc<VecModel<StepItem>>,
@@ -263,11 +266,31 @@ impl Controller {
         let fx = self.state.borrow_mut().apply_status(status);
         if self.state.borrow().screen != Screen::Casting {
             self.window.set_frame(Image::default());
+            self.window.set_control_active(false);
+            self.shown.set(None);
             self.trimmer.borrow_mut().reset();
             self.unfit_window();
         }
         self.run_effects(fx);
         self.render();
+    }
+
+    /// Sends a mouse event to the casting PC, at the point of the picture under the mouse.
+    fn send_pointer(&self, kind: i32, button: i32, x: f32, y: f32, area: (f32, f32)) {
+        use lumacast_receiver::input::{send, InputEvent, MouseButton};
+        let Some((shown, (fw, fh), fill)) = self.shown.get() else { return };
+        let Some((px, py)) = picture_point((x, y), area, shown, fill) else { return };
+        let (x, y) = (px / fw.max(1) as f32, py / fh.max(1) as f32);
+        let button = match button {
+            1 => MouseButton::Right,
+            2 => MouseButton::Middle,
+            _ => MouseButton::Left,
+        };
+        send(match kind {
+            1 => InputEvent::Button { button, down: true, x, y },
+            2 => InputEvent::Button { button, down: false, x, y },
+            _ => InputEvent::Move { x, y },
+        });
     }
 
     fn show_frame(&self, buffer: SharedPixelBuffer<Rgba8Pixel>) {
@@ -293,6 +316,8 @@ impl Controller {
         w.set_frame_clip_height(shown.height as i32);
         w.set_frame_fill(picture == Picture::Fill);
         w.set_frame(Image::from_rgba8(buffer));
+        self.shown.set(Some((shown, (width, height), picture == Picture::Fill)));
+        w.set_control_active(lumacast_receiver::input::active());
         if picture != Picture::Fill {
             self.fit_window(shown.width as f32 / shown.height.max(1) as f32);
         }
@@ -478,15 +503,14 @@ impl Controller {
         // Ready
         w.set_receiver_name(s.cfg.receiver.name.as_str().into());
         let (status, is_error) = s.status_line();
-        w.set_status_text(status.into());
+        w.set_status_text(status.as_str().into());
         w.set_status_error(is_error);
         sync(&self.chips, s.ready_chips().into_iter().map(SharedString::from).collect());
-        w.set_corner_text(
-            format!("{} · v{}", s.device.address.as_deref().unwrap_or("No network"), s.device.version).into(),
-        );
+        w.set_corner_text(format!("v{}", s.device.version).into());
         w.set_error_text(s.last_error.clone().unwrap_or_default().into());
 
-        w.set_windows_finds_it(!matches!(s.win_k, Some(crate::state::WinK::Unsupported(_))));
+        w.set_windows_finds_it(s.wifi_direct_works());
+        w.set_keyboard_mouse_on(s.keyboard_mouse_on());
 
         // Connecting
         let source = if s.screen == Screen::Casting { &s.cast_source } else { &s.connecting.source };
@@ -619,6 +643,7 @@ pub fn run(platform: Platform, config_path: PathBuf, media: Arc<dyn MediaBackend
         toast_timer: Timer::default(),
         trimmer: RefCell::default(),
         fitted: Cell::new(None),
+        shown: Cell::new(None),
         rows,
         chips,
         steps,
@@ -833,6 +858,22 @@ fn wire(window: &AppWindow, controller: &Rc<Controller>) {
     window.on_open_settings(on(Box::new(|c| c.apply(|s| s.open_settings()))));
     window.on_cancel_clicked(on(Box::new(|c| c.apply(|_| vec![Effect::Disconnect]))));
     window.on_screen_clicked(on(Box::new(|c| c.key("any"))));
+    window.on_input_key(|text, down| {
+        if let Some((usage, ascii)) = lumacast_receiver::input::key_usage(&text) {
+            lumacast_receiver::input::send(lumacast_receiver::input::InputEvent::Key { usage, ascii, down });
+        }
+    });
+    window.on_input_wheel(|notches| {
+        lumacast_receiver::input::send(lumacast_receiver::input::InputEvent::Wheel(notches.clamp(-1, 1) as i8));
+    });
+    window.on_input_pointer({
+        let with = with.clone();
+        move |kind, button, x, y, w, h| {
+            if let Some(c) = with() {
+                c.send_pointer(kind, button, x, y, (w, h));
+            }
+        }
+    });
     window.on_cast_button({
         let with = with.clone();
         move |b| {
@@ -878,4 +919,40 @@ fn wire(window: &AppWindow, controller: &Rc<Controller>) {
             c.apply(|s| s.name_entered(&text));
         }
     });
+}
+
+/// Where a point of the casting screen falls on the frame, in frame pixels: the shown part of
+/// the frame is scaled to fit the screen (or to fill it, cut at the edges) and centred.
+fn picture_point(
+    (x, y): (f32, f32),
+    (w, h): (f32, f32),
+    shown: crate::trim::Rect,
+    fill: bool,
+) -> Option<(f32, f32)> {
+    if w <= 0.0 || h <= 0.0 || shown.width == 0 || shown.height == 0 {
+        return None;
+    }
+    let (sw, sh) = (shown.width as f32, shown.height as f32);
+    let scale = if fill { (w / sw).max(h / sh) } else { (w / sw).min(h / sh) };
+    let (left, top) = ((w - sw * scale) / 2.0, (h - sh * scale) / 2.0);
+    let fx = ((x - left) / scale).clamp(0.0, sw - 1.0);
+    let fy = ((y - top) / scale).clamp(0.0, sh - 1.0);
+    Some((shown.x as f32 + fx, shown.y as f32 + fy))
+}
+
+#[cfg(test)]
+mod pointer_tests {
+    use super::picture_point;
+    use crate::trim::Rect;
+
+    #[test]
+    fn mouse_lands_on_the_picture() {
+        let whole = Rect { x: 0, y: 0, width: 1920, height: 1080 };
+        // A 16:9 picture in a 4:3 window has bars at the top and bottom.
+        assert_eq!(picture_point((400.0, 300.0), (800.0, 600.0), whole, false), Some((960.0, 540.0)));
+        assert_eq!(picture_point((0.0, 75.0), (800.0, 600.0), whole, false), Some((0.0, 0.0)));
+        // A phone picture with its black bars trimmed away.
+        let phone = Rect { x: 656, y: 0, width: 608, height: 1080 };
+        assert_eq!(picture_point((0.0, 0.0), (608.0, 1080.0), phone, false), Some((656.0, 0.0)));
+    }
 }
