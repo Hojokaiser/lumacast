@@ -445,7 +445,7 @@ mod tests {
     #[test]
     fn arp_entry_on_group_interface() {
         let table = "IP address       HW type     Flags       HW address            Mask     Device\n\
-                     192.168.88.1     0x1         0x2         02:00:00:00:00:01     *        wlan0\n\
+                     192.168.1.1      0x1         0x2         02:00:00:00:00:01     *        wlan0\n\
                      10.42.0.55       0x1         0x0         00:00:00:00:00:00     *        p2p-wlan0-0\n\
                      10.42.0.60       0x1         0x2         02:00:00:00:00:02     *        p2p-wlan0-0\n";
         assert_eq!(parse_arp(table, "p2p-wlan0-0"), Some(Ipv4Addr::new(10, 42, 0, 60)));
