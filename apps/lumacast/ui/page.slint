@@ -1,0 +1,1034 @@
+import { Theme } from "theme.slint";
+import { SettingRow, OptionItem, StepItem } from "types.slint";
+import { CastWay, SettingRowView } from "screens.slint";
+
+// The one page: what to choose on the casting device in the middle, the hardware bar folded
+// at the top, and the settings panel on the right (a thin overview strip while it's hidden).
+
+// A tab on the edge of a panel or bar, like a drawer handle. `side`: "left" (on the left edge
+// of a right-hand panel) or "bottom" (under the top bar).
+component Handle inherits Rectangle {
+    in property <string> side: "left";
+    in property <string> arrow;
+    in property <bool> focused;
+    callback clicked();
+    width: root.side == "left" ? 2.2rem : 6rem;
+    height: root.side == "left" ? 6rem : 2.2rem;
+    background: Theme.panel;
+    border-width: root.focused ? 0.22rem : 1px;
+    border-color: root.focused ? Theme.accent : Theme.line;
+    border-top-left-radius: root.side == "left" ? 1rem : 0;
+    border-bottom-left-radius: 1rem;
+    border-bottom-right-radius: root.side == "left" ? 0 : 1rem;
+    Text {
+        text: root.arrow;
+        color: root.focused ? Theme.accent : Theme.muted;
+        font-size: 1.6rem;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// The receiver's name in a light box with a pencil. Clicking the name or the pencil (or Enter
+// on the remote) makes it editable; the box turns blue and the pencil white while editing.
+component NameBox inherits Rectangle {
+    in property <string> value;
+    in property <bool> editing;
+    in property <bool> focused;
+    callback rename();
+    callback accepted(string);
+
+    property <bool> hovered: touch.has-hover || pen-touch.has-hover;
+    height: 6rem;
+    width: min(row.preferred-width, 70rem);
+    border-radius: 1.2rem;
+    background: root.editing ? Theme.panel : transparent;
+    border-width: root.editing || root.focused ? 0.22rem : 1px;
+    border-color: root.editing || root.focused ? Theme.accent : root.hovered ? #5A6B85 : #33415A;
+
+    row := HorizontalLayout {
+        padding-left: 1.8rem;
+        padding-right: 1.4rem;
+        spacing: 1.2rem;
+        editor := TextInput {
+            horizontal-stretch: 1;
+            min-width: 12rem;
+            vertical-alignment: center;
+            single-line: true;
+            read-only: !root.editing;
+            text: root.value;
+            color: Theme.fg;
+            font-size: 3.8rem;
+            font-weight: 800;
+            selection-background-color: Theme.accent;
+            selection-foreground-color: Theme.bg;
+            accepted => {
+                root.accepted(self.text);
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: @image-url("icons/pencil.svg");
+                width: 2rem;
+                height: 2rem;
+                colorize: root.editing ? Theme.fg : #C3CAD5;
+                pen-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.rename();
+                    }
+                }
+            }
+        }
+    }
+    touch := TouchArea {
+        enabled: !root.editing;
+        mouse-cursor: pointer;
+        clicked => {
+            root.rename();
+        }
+    }
+    // The hint sits above the box, so the status line below stays readable.
+    if root.hovered && !root.editing: Rectangle {
+        y: -self.height - 0.8rem;
+        x: (root.width - self.width) / 2;
+        width: tip.preferred-width + 2rem;
+        height: 2.8rem;
+        border-radius: 0.7rem;
+        background: Theme.fg;
+        tip := Text {
+            text: "Click the name or the pencil to rename";
+            color: Theme.bg;
+            font-size: 1.15rem;
+            font-weight: 600;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
+    }
+
+    changed editing => {
+        if (root.editing) {
+            editor.focus();
+            editor.select-all();
+        } else {
+            editor.text = root.value;
+        }
+    }
+}
+
+// A drop-down: the chosen option, and a list of all of them on click. Options that can't
+// work are greyed out (their reason shows in the row's hint).
+component Dropdown inherits Rectangle {
+    in property <[OptionItem]> options;
+    in property <bool> focused;
+    in property <string> value;
+    callback picked(int);
+    width: 15rem;
+    height: 3rem;
+    border-radius: 0.8rem;
+    background: Theme.button;
+    border-width: root.focused ? 0.2rem : 1px;
+    border-color: root.focused ? Theme.accent : Theme.line;
+    HorizontalLayout {
+        padding-left: 1rem;
+        padding-right: 1rem;
+        spacing: 0.6rem;
+        Text {
+            horizontal-stretch: 1;
+            text: root.value;
+            color: Theme.fg;
+            font-size: 1.2rem;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Text {
+            text: "▾";
+            color: Theme.muted;
+            font-size: 1.2rem;
+            vertical-alignment: center;
+        }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            list.show();
+        }
+    }
+    list := PopupWindow {
+        x: 0;
+        y: root.height + 0.3rem;
+        width: root.width;
+        Rectangle {
+            background: Theme.button;
+            border-radius: 0.8rem;
+            border-width: 1px;
+            border-color: Theme.line;
+            VerticalLayout {
+                padding: 0.4rem;
+                for option[j] in root.options: Rectangle {
+                    height: 2.8rem;
+                    border-radius: 0.6rem;
+                    background: option-touch.has-hover && option.enabled ? Theme.panel : transparent;
+                    HorizontalLayout {
+                        padding-left: 0.8rem;
+                        spacing: 0.6rem;
+                        Text {
+                            width: 1rem;
+                            text: option.selected ? "✓" : "";
+                            color: Theme.accent;
+                            font-size: 1.1rem;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: option.label;
+                            color: option.enabled ? Theme.fg : Theme.disabled-fg;
+                            font-size: 1.2rem;
+                            vertical-alignment: center;
+                        }
+                    }
+                    option-touch := TouchArea {
+                        enabled: option.enabled;
+                        mouse-cursor: option.enabled ? pointer : not-allowed;
+                        clicked => {
+                            root.picked(j);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ‹ value › in the same box as a drop-down, for long lists (channel) and numbers (delay).
+component StepBox inherits Rectangle {
+    in property <string> value;
+    in property <bool> focused;
+    callback step(int);
+    width: 15rem;
+    height: 3rem;
+    border-radius: 0.8rem;
+    background: Theme.button;
+    border-width: root.focused ? 0.2rem : 1px;
+    border-color: root.focused ? Theme.accent : Theme.line;
+    HorizontalLayout {
+        padding-left: 1rem;
+        padding-right: 1rem;
+        Text {
+            text: "‹";
+            color: Theme.accent;
+            font-size: 1.6rem;
+            vertical-alignment: center;
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.value;
+            color: Theme.fg;
+            font-size: 1.2rem;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        Text {
+            text: "›";
+            color: Theme.accent;
+            font-size: 1.6rem;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.step(touch.mouse-x < root.width / 2 ? -1 : 1);
+        }
+    }
+}
+
+// Small A ——●—— large A: one stop per option.
+component TextSlider inherits Rectangle {
+    in property <[OptionItem]> options;
+    in property <bool> focused;
+    callback picked(int);
+    property <int> count: root.options.length;
+    property <int> chosen: 1;
+    width: 15rem;
+    height: 3rem;
+    border-radius: 0.8rem;
+    border-width: root.focused ? 0.2rem : 0px;
+    border-color: Theme.accent;
+    for option[j] in root.options: Rectangle {
+        visible: false;
+        init => {
+            if (option.selected) {
+                root.chosen = j;
+            }
+        }
+        changed width => {}
+    }
+    HorizontalLayout {
+        padding-left: 0.6rem;
+        padding-right: 0.6rem;
+        spacing: 0.8rem;
+        Text {
+            text: "A";
+            color: Theme.muted;
+            font-size: 1rem;
+            vertical-alignment: center;
+        }
+        track := Rectangle {
+            horizontal-stretch: 1;
+            Rectangle {
+                y: (parent.height - self.height) / 2;
+                height: 0.35rem;
+                border-radius: self.height / 2;
+                background: Theme.button;
+            }
+            for option[j] in root.options: Rectangle {
+                // The filled part, up to the chosen stop.
+                visible: option.selected;
+                x: 0;
+                y: (parent.height - self.height) / 2;
+                width: root.count > 1 ? track.width * j / (root.count - 1) : 0;
+                height: 0.35rem;
+                border-radius: self.height / 2;
+                background: Theme.accent;
+            }
+            for option[j] in root.options: Rectangle {
+                visible: option.selected;
+                x: (root.count > 1 ? track.width * j / (root.count - 1) : 0) - self.width / 2;
+                y: (parent.height - self.height) / 2;
+                width: 1.5rem;
+                height: 1.5rem;
+                border-radius: self.width / 2;
+                background: Theme.fg;
+            }
+            touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    if (root.count > 1) {
+                        root.picked(Math.round(touch.mouse-x / track.width * (root.count - 1)));
+                    }
+                }
+            }
+        }
+        Text {
+            text: "A";
+            color: Theme.muted;
+            font-size: 1.6rem;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component Switch inherits Rectangle {
+    in property <bool> on;
+    in property <bool> focused;
+    callback clicked();
+    width: 4.2rem;
+    height: 2.4rem;
+    border-radius: self.height / 2;
+    background: root.on ? Theme.accent : Theme.button;
+    border-width: root.focused ? 0.2rem : 0px;
+    border-color: Theme.fg;
+    Rectangle {
+        width: 1.8rem;
+        height: 1.8rem;
+        border-radius: self.width / 2;
+        y: 0.3rem;
+        x: root.on ? root.width - self.width - 0.3rem : 0.3rem;
+        background: root.on ? Theme.fg : Theme.muted;
+        animate x { duration: 150ms; }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// Keyboard & mouse, Sound: a large button with a green (on) or red (off) dot.
+component QuickButton inherits Rectangle {
+    in property <SettingRow> item;
+    callback clicked();
+    height: 7.6rem;
+    border-radius: 1.2rem;
+    background: Theme.button;
+    border-width: root.item.focused ? 0.3rem : 1px;
+    border-color: root.item.focused ? Theme.fg : root.item.on ? Theme.accent : Theme.line;
+    VerticalLayout {
+        alignment: center;
+        spacing: 0.5rem;
+        HorizontalLayout {
+            alignment: center;
+            Image {
+                width: 2.2rem;
+                height: 2.2rem;
+                source: root.item.label == "Sound" ? @image-url("icons/sound.svg") : @image-url("icons/keyboard.svg");
+                colorize: Theme.fg;
+            }
+        }
+        Text {
+            text: root.item.label;
+            color: Theme.fg;
+            font-size: 1.15rem;
+            horizontal-alignment: center;
+        }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 0.4rem;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 0.7rem;
+                    height: 0.7rem;
+                    border-radius: self.width / 2;
+                    background: root.item.on ? Theme.ok : Theme.error;
+                }
+            }
+            Text {
+                text: root.item.on ? "On" : "Off";
+                color: Theme.fg;
+                font-size: 1.05rem;
+            }
+        }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+// One row of the panel: the label (and hint) on the left, its control on the right.
+component PanelRow inherits VerticalLayout {
+    in property <SettingRow> item;
+    callback activate();
+    callback option-clicked(int);
+    callback step(int);
+
+    padding-top: root.item.kind == "heading" ? 1.4rem : 0.45rem;
+    padding-bottom: 0.45rem;
+    min-height: root.item.kind == "note" || root.item.kind == "heading" ? 0 : 4rem;
+    if root.item.kind == "heading": Text {
+        text: root.item.label;
+        color: Theme.muted;
+        font-size: 1rem;
+        font-weight: 700;
+        letter-spacing: 0.12rem;
+    }
+    if root.item.kind == "note": VerticalLayout {
+        spacing: 0.2rem;
+        if root.item.label != "": Text {
+            text: root.item.label;
+            color: Theme.warn;
+            font-size: 1.05rem;
+            font-weight: 600;
+        }
+        Text {
+            text: root.item.value;
+            color: Theme.muted;
+            font-size: 1rem;
+            wrap: word-wrap;
+        }
+    }
+    if root.item.kind == "kv": HorizontalLayout {
+        Text {
+            text: root.item.label;
+            color: Theme.ok;
+            font-size: 1.1rem;
+            vertical-alignment: center;
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.item.value;
+            color: Theme.ok;
+            font-size: 1.1rem;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+    if root.item.kind == "choice" || root.item.kind == "stepper" || root.item.kind == "toggle" || root.item.kind == "slider": HorizontalLayout {
+        spacing: 1rem;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                text: root.item.label;
+                color: Theme.fg;
+                font-size: 1.25rem;
+                wrap: word-wrap;
+            }
+            // While focused, why an option is greyed out; otherwise the hint.
+            if root.item.hint != "" || (root.item.focused && root.item.reason != ""): Text {
+                text: root.item.focused && root.item.reason != "" ? root.item.reason : root.item.hint;
+                color: root.item.focused && root.item.reason != "" ? Theme.warn : Theme.muted;
+                font-size: 0.95rem;
+                wrap: word-wrap;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            if root.item.kind == "choice": Dropdown {
+                options: root.item.options;
+                value: root.item.value;
+                focused: root.item.focused;
+                picked(j) => {
+                    root.option-clicked(j);
+                }
+            }
+            if root.item.kind == "stepper": StepBox {
+                value: root.item.value;
+                focused: root.item.focused;
+                step(d) => {
+                    root.step(d);
+                }
+            }
+            if root.item.kind == "slider": TextSlider {
+                options: root.item.options;
+                focused: root.item.focused;
+                picked(j) => {
+                    root.option-clicked(j);
+                }
+            }
+            if root.item.kind == "toggle": HorizontalLayout {
+                alignment: end;
+                Switch {
+                    on: root.item.on;
+                    focused: root.item.focused;
+                    clicked => {
+                        root.activate();
+                    }
+                }
+            }
+        }
+    }
+}
+
+// The settings panel on the right.
+component Panel inherits Rectangle {
+    in property <[SettingRow]> rows;
+    callback close();
+    callback row-clicked(int);
+    callback option-clicked(int, int);
+    callback step-clicked(int, int);
+
+    background: Theme.panel;
+    Rectangle {
+        x: 0;
+        width: 1px;
+        background: Theme.line;
+    }
+    pane := Flickable {
+        width: 100%;
+        height: 100%;
+        content-width: self.width;
+        content-height: max(self.height, content.preferred-height);
+        content := VerticalLayout {
+            width: pane.width;
+            padding: 2rem;
+            padding-left: 2.6rem;
+            spacing: 0;
+            alignment: start;
+            HorizontalLayout {
+                spacing: 1rem;
+                padding-bottom: 0.4rem;
+                for row[i] in root.rows: QuickButton {
+                    visible: row.kind == "quick";
+                    width: row.kind == "quick" ? (pane.width - 5.6rem) / 2 : 0;
+                    item: row;
+                    clicked => {
+                        root.row-clicked(i);
+                    }
+                }
+            }
+            for row[i] in root.rows: VerticalLayout {
+                property <bool> focused: row.focused;
+                changed focused => {
+                    if (self.focused) {
+                        root.reveal(self.y, self.height);
+                    }
+                }
+                if row.kind != "quick": PanelRow {
+                    item: row;
+                    activate => {
+                        root.row-clicked(i);
+                    }
+                    option-clicked(j) => {
+                        root.option-clicked(i, j);
+                    }
+                    step(d) => {
+                        root.step-clicked(i, d);
+                    }
+                }
+            }
+        }
+    }
+    Handle {
+        side: "left";
+        arrow: "›";
+        x: -self.width + 1px;
+        y: (root.height - self.height) / 2;
+        clicked => {
+            root.close();
+        }
+    }
+
+    function scroll-to(y: length) {
+        pane.content-y = min(0px, max(y, pane.height - pane.content-height));
+    }
+
+    function reveal(y: length, height: length) {
+        if (y + pane.content-y < 2rem) {
+            root.scroll-to(2rem - y);
+        } else if (y + height + pane.content-y > pane.height - 2rem) {
+            root.scroll-to(pane.height - 2rem - y - height);
+        }
+    }
+}
+
+// The panel, hidden: the keyboard and sound dots, then each setting turned sideways,
+// spread over the full height with a divider between each.
+component Strip inherits Rectangle {
+    in property <bool> keyboard-on;
+    in property <bool> sound-on;
+    in property <[string]> items;
+    in property <bool> focused;
+    callback open();
+
+    background: Theme.panel;
+    Rectangle {
+        x: 0;
+        width: 1px;
+        background: Theme.line;
+    }
+    property <int> slots: root.items.length + 2;
+    property <length> slot: (root.height - 2rem) / root.slots;
+    for icon[k] in [true, false]: Rectangle {
+        x: 0;
+        y: 1rem + root.slot * k;
+        width: root.width;
+        height: root.slot;
+        VerticalLayout {
+            alignment: center;
+            spacing: 0.5rem;
+            HorizontalLayout {
+                alignment: center;
+                Image {
+                    width: 2rem;
+                    height: 2rem;
+                    source: icon ? @image-url("icons/keyboard.svg") : @image-url("icons/sound.svg");
+                    colorize: Theme.fg;
+                }
+            }
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 0.7rem;
+                    height: 0.7rem;
+                    border-radius: self.width / 2;
+                    background: (icon ? root.keyboard-on : root.sound-on) ? Theme.ok : Theme.error;
+                }
+            }
+        }
+    }
+    for item[k] in root.items: Text {
+        // Rotated about its centre, so it is placed as if upright.
+        width: root.slot - 0.6rem;
+        height: 2rem;
+        x: (root.width - self.width) / 2;
+        y: 1rem + root.slot * (k + 2) + (root.slot - self.height) / 2;
+        text: item;
+        color: Theme.fg;
+        font-size: 1.15rem;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        transform-rotation: 90deg;
+    }
+    for k in root.slots - 1: Rectangle {
+        x: (root.width - self.width) / 2;
+        y: 1rem + root.slot * (k + 1);
+        width: root.width * 0.5;
+        height: 1px;
+        background: Theme.line;
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.open();
+        }
+    }
+    Handle {
+        side: "left";
+        arrow: "‹";
+        focused: root.focused;
+        x: -self.width + 1px;
+        y: (root.height - self.height) / 2;
+        clicked => {
+            root.open();
+        }
+    }
+}
+
+// The top bar: ticks for what the hardware can do; its tab folds open the full tables.
+component HardwareBar inherits Rectangle {
+    // state: 2 yes, 0 no, 1 not known yet
+    in property <[StepItem]> ticks;
+    in property <[SettingRow]> tables;
+    in property <bool> open;
+    in property <bool> focused;
+    callback toggle();
+
+    height: root.open ? bar.height + tables-box.preferred-height : bar.height;
+    background: Theme.panel;
+    bar := Rectangle {
+        y: 0;
+        height: 4.6rem;
+        HorizontalLayout {
+            alignment: center;
+            spacing: 2.2rem;
+            for tick in root.ticks: HorizontalLayout {
+                spacing: 0.5rem;
+                Text {
+                    text: tick.state == 2 ? "✓" : tick.state == 0 ? "✕" : "•";
+                    color: tick.state == 2 ? Theme.ok : tick.state == 0 ? Theme.error : Theme.muted;
+                    font-size: 1.25rem;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: tick.label;
+                    color: Theme.muted;
+                    font-size: 1.2rem;
+                    vertical-alignment: center;
+                }
+            }
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.toggle();
+            }
+        }
+    }
+    tables-box := VerticalLayout {
+        y: bar.height;
+        width: root.width;
+        height: self.preferred-height;
+        visible: root.open;
+        padding: 1.4rem;
+        padding-top: 0;
+        spacing: 1rem;
+        for row in root.tables: SettingRowView {
+            item: row;
+        }
+    }
+    Rectangle {
+        y: root.height - 1px;
+        height: 1px;
+        background: Theme.line;
+    }
+    Handle {
+        side: "bottom";
+        arrow: root.open ? "⌃" : "⌄";
+        focused: root.focused;
+        x: (root.width - self.width) / 2;
+        y: root.height - 1px;
+        clicked => {
+            root.toggle();
+        }
+    }
+}
+
+// Version, codecs and credits, over the page; a click or any key closes it.
+component AboutBox inherits Rectangle {
+    in property <string> version;
+    in property <[SettingRow]> rows;
+    callback close();
+    background: #000000AA;
+    TouchArea {
+        clicked => {
+            root.close();
+        }
+    }
+    Rectangle {
+        width: min(root.width - 6rem, 70rem);
+        height: box.preferred-height;
+        border-radius: 1.6rem;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.line;
+        TouchArea {}
+        box := VerticalLayout {
+            padding: 2.4rem;
+            spacing: 1rem;
+            HorizontalLayout {
+                spacing: 1rem;
+                Image {
+                    source: @image-url("icons/lumacast.svg");
+                    width: 3rem;
+                    height: 3rem;
+                }
+                Text {
+                    text: "LunaCast " + root.version;
+                    color: Theme.fg;
+                    font-size: 2rem;
+                    font-weight: 800;
+                    vertical-alignment: center;
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Text {
+                    text: "Close";
+                    color: Theme.accent;
+                    font-size: 1.3rem;
+                    vertical-alignment: center;
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.close();
+                        }
+                    }
+                }
+            }
+            for row in root.rows: SettingRowView {
+                item: row;
+            }
+        }
+    }
+}
+
+export component OnePage inherits Rectangle {
+    in property <string> name;
+    in property <string> status;
+    in property <bool> status-error;
+    in property <string> version;
+    in property <string> error;
+    in property <[string]> chips;
+    in property <bool> windows-finds-it: true;
+    in property <bool> editing;
+    // 0 hardware bar, 1 name, 2 the panel's tab (remote focus while the panel is closed)
+    in property <int> remote-focus;
+    in property <bool> panel-open;
+    in property <[SettingRow]> rows;
+    in property <[string]> overview;
+    in property <bool> keyboard-on;
+    in property <bool> sound-on;
+    in property <[StepItem]> ticks;
+    in property <[SettingRow]> tables;
+    in property <bool> hardware-open;
+    in property <bool> about-open;
+    in property <[SettingRow]> about;
+    in property <bool> can-fullscreen;
+    callback rename();
+    callback name-accepted(string);
+    callback open-panel();
+    callback close-panel();
+    callback toggle-hardware();
+    callback show-about(bool);
+    callback fullscreen();
+    callback row-clicked(int);
+    callback option-clicked(int, int);
+    callback step-clicked(int, int);
+
+    background: Theme.bg;
+    property <length> side-width: root.panel-open ? min(40rem, root.width * 0.45) : 4.6rem;
+
+    main := Rectangle {
+        x: 0;
+        width: root.width - root.side-width;
+        animate width { duration: 180ms; easing: ease-out; }
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 0.9rem;
+            padding: 3rem;
+            padding-top: hw.height + 2.5rem;
+
+            HorizontalLayout {
+                alignment: center;
+                Image {
+                    source: @image-url("icons/lumacast.svg");
+                    width: 7rem;
+                    height: 7rem;
+                }
+            }
+            Text {
+                text: "On your device, choose";
+                color: Theme.muted;
+                font-size: 1.5rem;
+                horizontal-alignment: center;
+            }
+            HorizontalLayout {
+                alignment: center;
+                NameBox {
+                    value: root.name;
+                    editing: root.editing;
+                    focused: root.remote-focus == 1 && !root.panel-open;
+                    rename => {
+                        root.rename();
+                    }
+                    accepted(t) => {
+                        root.name-accepted(t);
+                    }
+                }
+            }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 0.6rem;
+                padding-bottom: 1.2rem;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 0.8rem;
+                        height: 0.8rem;
+                        border-radius: self.width / 2;
+                        background: root.status-error ? Theme.error : Theme.accent;
+                        opacity: root.status-error ? 1 : 0.6 + 0.4 * sin(animation-tick() / 1s * 180deg);
+                    }
+                }
+                Text {
+                    text: root.status;
+                    color: root.status-error ? Theme.error : Theme.accent;
+                    font-size: 1.3rem;
+                    font-weight: 600;
+                }
+            }
+            // Only the ways that work here: Windows and Android find this device over
+            // Wi-Fi Direct; GNOME Network Displays works over the network.
+            HorizontalLayout {
+                alignment: center;
+                VerticalLayout {
+                    spacing: 0.7rem;
+                    if root.windows-finds-it: CastWay { system: "Windows"; keys: true; }
+                    if root.windows-finds-it: CastWay { system: "Android"; way: "Cast or Screen mirroring"; }
+                    CastWay { system: "Linux"; way: "GNOME Network Displays"; }
+                }
+            }
+            if root.error != "": Text {
+                text: root.error;
+                color: Theme.error;
+                font-size: 1.2rem;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+            for chip in root.chips: Text {
+                text: chip;
+                color: Theme.warn;
+                font-size: 1.15rem;
+                horizontal-alignment: center;
+            }
+        }
+
+        Rectangle {
+            x: 2.2rem;
+            y: root.height - self.height - 1.8rem;
+            width: corner.preferred-width;
+            height: 2rem;
+            corner := HorizontalLayout {
+                spacing: 0.5rem;
+                Text {
+                    text: "v" + root.version;
+                    color: Theme.muted;
+                    font-size: 1.1rem;
+                    vertical-alignment: center;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Image {
+                        source: @image-url("icons/info.svg");
+                        width: 1.3rem;
+                        height: 1.3rem;
+                        colorize: Theme.muted;
+                    }
+                }
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.show-about(true);
+                }
+            }
+        }
+
+        if root.can-fullscreen: Rectangle {
+            x: parent.width - self.width - 2rem;
+            y: root.height - self.height - 1.6rem;
+            width: 4rem;
+            height: 4rem;
+            border-radius: 0.9rem;
+            background: fs-touch.has-hover ? Theme.button.brighter(20%) : Theme.button;
+            border-width: 1px;
+            border-color: Theme.line;
+            Image {
+                source: @image-url("icons/fullscreen.svg");
+                width: 2.2rem;
+                height: 2.2rem;
+                colorize: Theme.fg;
+            }
+            fs-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.fullscreen();
+                }
+            }
+        }
+
+        hw := HardwareBar {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            ticks: root.ticks;
+            tables: root.tables;
+            open: root.hardware-open;
+            focused: root.remote-focus == 0 && !root.panel-open;
+            toggle => {
+                root.toggle-hardware();
+            }
+        }
+    }
+
+    if root.panel-open: Panel {
+        x: main.width;
+        width: root.side-width;
+        rows: root.rows;
+        close => {
+            root.close-panel();
+        }
+        row-clicked(i) => {
+            root.row-clicked(i);
+        }
+        option-clicked(i, j) => {
+            root.option-clicked(i, j);
+        }
+        step-clicked(i, d) => {
+            root.step-clicked(i, d);
+        }
+    }
+    if !root.panel-open: Strip {
+        x: main.width;
+        width: root.side-width;
+        keyboard-on: root.keyboard-on;
+        sound-on: root.sound-on;
+        items: root.overview;
+        focused: root.remote-focus == 2;
+        open => {
+            root.open-panel();
+        }
+    }
+
+    if root.about-open: AboutBox {
+        version: root.version;
+        rows: root.about;
+        close => {
+            root.show-about(false);
+        }
+    }
+}

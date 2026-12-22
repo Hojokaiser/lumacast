@@ -9,8 +9,9 @@ the setting off brings everything back the way it was.
    https://github.com/Hojokaiser/lunacast/releases/latest
    and double-click it. (More info > Run anyway, if Windows warns.)
 2. Allow LunaCast on private networks if the firewall asks.
-3. Open Settings (gear) > Receiver and switch on
-   "LunaCast's own receiver". Close Settings. LunaCast restarts its receiver.
+3. Open the settings panel (the tab on the right edge), and under Network
+   switch on "LunaCast's own receiver". Close the panel with the same tab.
+   LunaCast restarts its receiver.
    Wait about 10 seconds. It downloads Cisco's video decoder once.
 4. On the A24: swipe down twice, tap Smart View, and look for this PC.
    Try to cast. Note what happens:
@@ -27,8 +28,8 @@ the setting off brings everything back the way it was.
    (and at step 8, if you tried it).
 
 KEYBOARD AND MOUSE (if another Windows PC is around)
-8. Cast to LunaCast with Win + K from that other PC, with "Allow control"
-   on (Settings > Keyboard & mouse). Then, on the LunaCast PC:
+8. Cast to LunaCast with Win + K from that other PC, with "Keyboard & mouse"
+   on (the button at the top of the settings panel). Then, on the LunaCast PC:
    move the mouse, click, right-click, scroll, and type into Notepad on the
    casting PC. Press Ctrl + Alt + Esc to get LunaCast's own controls back.
    Note what works.

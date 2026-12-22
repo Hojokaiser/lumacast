@@ -1,8 +1,34 @@
 # LunaCast
 
-Turn a Linux or Windows PC into a wireless display. LunaCast is an open
-Miracast receiver: cast to it from a phone or PC with the casting already built in,
-with no extra app on the sending side. The receiver stays on your network while you cast.
+**Turn your Linux PC into a wireless screen for your phone or Windows PC.**
+
+LunaCast is a free, open Miracast receiver. Cast to it with what your phone or PC already has
+(Smart View, Cast or Screen mirroring, Win + K, GNOME Network Displays): no app is needed on
+the sending side, and your PC stays on your network while you cast.
+
+<!-- Demo video goes here (about 20 seconds of a phone appearing on the PC). -->
+
+<p align="center">
+  <img src="docs/screenshots/lunacast.png" alt="LunaCast on one page: the name to choose on your device, how to cast from Windows, Android and Linux, and the settings panel" width="820">
+</p>
+
+<p align="center">
+  <a href="https://github.com/Hojokaiser/lunacast/releases/latest"><b>⬇ Download the latest LunaCast</b></a>
+  &nbsp;·&nbsp; Linux (AppImage or Flatpak) and Windows 10/11 &nbsp;·&nbsp;
+  <a href="INSTALL.txt">How to install</a>
+</p>
+
+## How to cast
+
+1. Start LunaCast on the PC. It shows the name to look for, for example "LunaCast".
+2. On your device, choose that name:
+   - **Windows:** press **Win + K**.
+   - **Android:** Cast, Smart View or Screen mirroring in the quick settings.
+   - **Linux:** GNOME Network Displays.
+3. Your screen appears on the PC. The button at the bottom right of LunaCast switches full screen on or off.
+
+Phones and Win + K need a Wi-Fi adapter with Wi-Fi Direct on the LunaCast PC. GNOME Network
+Displays also works over your normal network (LAN).
 
 ## Status: preview
 
@@ -32,15 +58,16 @@ Protected video (HDCP, used by many streaming services) is not supported and sho
 
 ## Features
 
-![Settings → Wi-Fi & LAN: the network adapters, what the Wi-Fi card can do, and the Wi-Fi Direct settings](docs/screenshots/wifi-and-lan.png)
-
 - Cast from phones, Windows (Win + K) and GNOME Network Displays to a Linux or Windows PC
+- Everything on one page: the settings slide out from the right, and while they're hidden a
+  thin strip shows the current ones; the hardware bar at the top folds open to show your
+  network adapters and what your Wi-Fi card can do
 - Leaves out the black bars a phone adds around its picture, or fills the whole screen
-  (Settings → Video → Picture)
+  (Picture in the settings panel)
 - Up to 1080p60 H.264 video with LPCM or AAC-LC sound
-- Choose the name that other devices see
+- Choose the name that other devices see (the pencil next to the name)
 - Shows your Wi-Fi and LAN hardware, and only offers the Wi-Fi settings it supports
-- Works with a keyboard, a mouse or a TV remote, and while a PC casts, the keyboard and mouse can control that PC (Ctrl + Alt + Esc brings back LunaCast's controls)
+- Works with a keyboard, a mouse or a TV remote, and while a PC casts, the keyboard and mouse can control that PC (Ctrl + Alt + Esc brings back LunaCast's controls; not yet tested with a real Windows PC)
 
 ## Install
 
@@ -73,10 +100,16 @@ carries no H.264 or H.265 decoder of its own. For sound, LPCM is uncompressed, a
 AAC-LC have expired. HE-AAC and later AAC profiles, AC-3 and H.265 are optional in Miracast, and
 LunaCast doesn't offer them. [More about this](packaging/openh264/README.md).
 
-To let phones and Win + K find the PC, switch on **Settings → Receiver → Phones & Win + K**.
+To let phones and Win + K find the PC, open the settings panel (the tab on the right edge) and switch on **Phones & Win + K**.
 LunaCast asks for the administrator password once and adds a D-Bus policy that lets your
 user set up Wi-Fi Direct. Switching the setting off removes it.
 [What it changes](packaging/dbus/README.md).
+
+## How it was made
+
+LunaCast is built by one person with a lot of help from an AI (Claude). Everything marked
+"tested" above was tried on real devices; things marked experimental or untested haven't been
+yet. Bug reports are very welcome in [Issues](https://github.com/Hojokaiser/lunacast/issues).
 
 ## Privacy
 

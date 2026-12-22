@@ -2,11 +2,11 @@ import { Theme } from "theme.slint";
 import { SettingRow, OptionItem, StepItem } from "types.slint";
 // Inter is embedded so the APK and the Flatpak render identical type (SIL OFL, see fonts/).
 import "fonts/Inter-Regular.otf";
-import "fonts/Inter-Medium.otf";
 import "fonts/Inter-SemiBold.otf";
 import "fonts/Inter-Bold.otf";
 import "fonts/Inter-ExtraBold.otf";
-import { ReadyScreen, ConnectingScreen, CastingScreen, SettingsScreen } from "screens.slint";
+import { ConnectingScreen, CastingScreen } from "screens.slint";
+import { OnePage } from "page.slint";
 
 export { SettingRow, OptionItem, StepItem }
 
@@ -58,16 +58,25 @@ export component AppWindow inherits Window {
     in property <bool> control-active;
     in property <string> toast;
 
-    in property <int> tab;
-    in property <int> rail-focus;
-    in property <string> pane-title;
-    in property <string> pane-subtitle;
     in property <[SettingRow]> rows;
     in property <bool> editing-name;
+    in property <int> ready-focus;
+    in property <[string]> overview;
+    in property <bool> sound-on;
+    in property <[StepItem]> ticks;
+    in property <[SettingRow]> hardware;
+    in property <bool> hardware-open;
+    in property <bool> about-open;
+    in property <[SettingRow]> about;
+    in property <bool> can-fullscreen;
 
     // "up" "down" "left" "right" "enter" "back" "fullscreen" "any"
     callback key(string);
     callback open-settings();
+    callback close-settings();
+    callback rename();
+    callback toggle-hardware();
+    callback show-about(bool);
     callback cancel-clicked();
     callback screen-clicked();
     // Keyboard and mouse for the casting PC: key text and pressed or released; pointer
@@ -76,7 +85,6 @@ export component AppWindow inherits Window {
     callback input-pointer(int, int, length, length, length, length);
     callback input-wheel(int);
     callback cast-button(int);
-    callback tab-clicked(int);
     callback row-clicked(int);
     callback option-clicked(int, int);
     callback step-clicked(int, int);
@@ -146,16 +154,37 @@ export component AppWindow inherits Window {
             reject
         }
 
-        if root.screen == 0: ReadyScreen {
+        if root.screen == 0 || root.screen == 3: OnePage {
             name: root.receiver-name;
             status: root.status-text;
             status-error: root.status-error;
-            chips: root.chips;
-            corner: root.corner-text;
+            version: root.corner-text;
             error: root.error-text;
+            chips: root.chips;
             windows-finds-it: root.windows-finds-it;
-            keyboard-mouse-on: root.keyboard-mouse-on;
-            settings => { root.open-settings(); }
+            editing: root.editing-name;
+            remote-focus: root.ready-focus;
+            panel-open: root.screen == 3;
+            rows: root.rows;
+            overview: root.overview;
+            keyboard-on: root.keyboard-mouse-on;
+            sound-on: root.sound-on;
+            ticks: root.ticks;
+            tables: root.hardware;
+            hardware-open: root.hardware-open;
+            about-open: root.about-open;
+            about: root.about;
+            can-fullscreen: root.can-fullscreen;
+            rename => { root.rename(); }
+            name-accepted(t) => { root.name-accepted(t); }
+            open-panel => { root.open-settings(); }
+            close-panel => { root.close-settings(); }
+            toggle-hardware => { root.toggle-hardware(); }
+            show-about(open) => { root.show-about(open); }
+            fullscreen => { root.key("fullscreen"); }
+            row-clicked(i) => { root.row-clicked(i); }
+            option-clicked(i, j) => { root.option-clicked(i, j); }
+            step-clicked(i, d) => { root.step-clicked(i, d); }
         }
         if root.screen == 1: ConnectingScreen {
             source: root.source-name;
@@ -181,19 +210,6 @@ export component AppWindow inherits Window {
             clicked => { root.screen-clicked(); }
             pointer(kind, button, x, y, w, h) => { root.input-pointer(kind, button, x, y, w, h); }
             wheel(notches) => { root.input-wheel(notches); }
-        }
-        if root.screen == 3: SettingsScreen {
-            tab: root.tab;
-            rail-focus: root.rail-focus;
-            title: root.pane-title;
-            subtitle: root.pane-subtitle;
-            rows: root.rows;
-            editing: root.editing-name;
-            tab-clicked(t) => { root.tab-clicked(t); }
-            row-clicked(i) => { root.row-clicked(i); }
-            option-clicked(i, j) => { root.option-clicked(i, j); }
-            step-clicked(i, d) => { root.step-clicked(i, d); }
-            name-accepted(t) => { root.name-accepted(t); }
         }
     }
 }

@@ -1,0 +1,9 @@
+[package]
+name = "lumacast-pixels"
+description = "Colour conversion for every video frame, built for speed while the rest of LunaCast is built for size."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]

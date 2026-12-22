@@ -18,6 +18,7 @@ path = "src/main.rs"
 lumacast-receiver.workspace = true
 wfd-core.workspace = true
 wifi-config.workspace = true
+lumacast-pixels.workspace = true
 anyhow.workspace = true
 tokio.workspace = true
 tracing.workspace = true

@@ -349,28 +349,22 @@ pub fn i420_to_rgba(
         return None;
     }
     let mut out = SharedPixelBuffer::<Rgba8Pixel>::new(width as u32, height as u32);
-    let pixels = out.make_mut_slice();
+    let pixels = out.make_mut_bytes();
     // Split the picture into bands (an even number of rows each) and convert them in parallel.
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).clamp(1, 4);
     let band = height.div_ceil(threads).next_multiple_of(2).max(2);
     std::thread::scope(|scope| {
-        for (i, chunk) in pixels.chunks_mut(band * width).enumerate() {
+        for (i, chunk) in pixels.chunks_mut(band * width * 4).enumerate() {
             let first = i * band;
             scope.spawn(move || {
-                for (r, out_row) in chunk.chunks_mut(width).enumerate() {
+                for (r, out_row) in chunk.chunks_mut(width * 4).enumerate() {
                     let row = first + r;
-                    let ys = &y_plane[row * y_stride..row * y_stride + width];
-                    let us = &u_plane[(row / 2) * uv_stride..];
-                    let vs = &v_plane[(row / 2) * uv_stride..];
-                    for (x, px) in out_row.iter_mut().enumerate() {
-                        let c = (ys[x] as i32 - 16) * 298;
-                        let d = us[x / 2] as i32 - 128;
-                        let e = vs[x / 2] as i32 - 128;
-                        let r = (c + 409 * e + 128) >> 8;
-                        let g = (c - 100 * d - 208 * e + 128) >> 8;
-                        let b = (c + 516 * d + 128) >> 8;
-                        *px = Rgba8Pixel { r: r.clamp(0, 255) as u8, g: g.clamp(0, 255) as u8, b: b.clamp(0, 255) as u8, a: 255 };
-                    }
+                    lumacast_pixels::i420_row_to_rgba(
+                        &y_plane[row * y_stride..row * y_stride + width],
+                        &u_plane[(row / 2) * uv_stride..],
+                        &v_plane[(row / 2) * uv_stride..],
+                        out_row,
+                    );
                 }
             });
         }

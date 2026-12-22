@@ -3053,6 +3053,7 @@ dependencies = [
  "libadb",
  "libc",
  "log",
+ "lumacast-pixels",
  "lumacast-receiver",
  "mice",
  "ndk 0.9.0",
@@ -3068,6 +3069,10 @@ dependencies = [
  "windows 0.61.3",
  "winresource",
 ]
+
+[[package]]
+name = "lumacast-pixels"
+version = "0.1.3"
 
 [[package]]
 name = "lumacast-receiver"

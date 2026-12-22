@@ -6,6 +6,7 @@ members = [
     "crates/uibc",
     "crates/wifi-config",
     "crates/receiver",
+    "crates/pixels",
     "apps/lumacastd",
     "apps/lumacast",
 ]
@@ -22,6 +23,7 @@ mice = { path = "crates/mice" }
 uibc = { path = "crates/uibc" }
 wifi-config = { path = "crates/wifi-config" }
 lumacast-receiver = { path = "crates/receiver" }
+lumacast-pixels = { path = "crates/pixels" }
 
 anyhow = "1"
 thiserror = "2"
@@ -36,8 +38,12 @@ uuid = { version = "1", features = ["v5"] }
 gethostname = "0.5"
 
 [profile.release]
-# Small files: the heavy work (video decoding) happens in GStreamer, not in Rust.
-opt-level = "s"
+# Small files: video decoding happens in Cisco's OpenH264, not in Rust.
+opt-level = "z"
 lto = "fat"
 codegen-units = 1
 strip = true
+
+# The one hot loop in Rust (colour conversion of every frame) is built for speed.
+[profile.release.package.lumacast-pixels]
+opt-level = 3

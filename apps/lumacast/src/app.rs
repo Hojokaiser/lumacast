@@ -16,7 +16,7 @@ use slint::{ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffe
 use tracing::{info, warn};
 
 use crate::trim::Trimmer;
-use crate::state::{DeviceInfo, Effect, Key, Platform, Screen, UiState};
+use crate::state::{DeviceInfo, Effect, Key, Platform, ReadyFocus, Screen, UiState};
 use crate::{AppWindow, OptionItem, SettingRow, StepItem};
 
 /// Receives decoded RGBA frames from any thread.
@@ -234,6 +234,10 @@ struct Controller {
     rows: Rc<VecModel<SettingRow>>,
     chips: Rc<VecModel<SharedString>>,
     steps: Rc<VecModel<StepItem>>,
+    overview: Rc<VecModel<SharedString>>,
+    ticks: Rc<VecModel<StepItem>>,
+    hardware: Rc<VecModel<SettingRow>>,
+    about: Rc<VecModel<SettingRow>>,
 }
 
 impl Controller {
@@ -506,7 +510,7 @@ impl Controller {
         w.set_status_text(status.as_str().into());
         w.set_status_error(is_error);
         sync(&self.chips, s.ready_chips().into_iter().map(SharedString::from).collect());
-        w.set_corner_text(format!("v{}", s.device.version).into());
+        w.set_corner_text(s.device.version.as_str().into());
         w.set_error_text(s.last_error.clone().unwrap_or_default().into());
 
         w.set_windows_finds_it(s.wifi_direct_works());
@@ -554,44 +558,72 @@ impl Controller {
         w.set_text_share(share);
         w.set_text_cap(cap);
 
-        // Settings
-        w.set_tab(s.tab as i32);
-        w.set_rail_focus(if s.screen == Screen::Settings && s.in_rail { s.rail_index as i32 } else { -1 });
-        let (title, subtitle) = s.pane_title();
-        w.set_pane_title(title.into());
-        w.set_pane_subtitle(subtitle.into());
+        // Settings panel, hardware bar, About
+        w.set_ready_focus(match s.ready_focus {
+            ReadyFocus::Hardware => 0,
+            ReadyFocus::Name => 1,
+            ReadyFocus::Panel => 2,
+        });
+        w.set_sound_on(s.cfg.audio.enabled);
+        w.set_hardware_open(s.cfg.ui.adapters_open);
+        w.set_about_open(s.about_open);
+        w.set_can_fullscreen(s.platform != Platform::AndroidTv);
+        sync(&self.overview, s.overview().into_iter().map(SharedString::from).collect());
+        sync(
+            &self.ticks,
+            s.hardware_ticks()
+                .into_iter()
+                .map(|(label, known)| StepItem {
+                    label: label.into(),
+                    state: match known {
+                        Some(true) => 2,
+                        Some(false) => 0,
+                        None => 1,
+                    },
+                })
+                .collect(),
+        );
+        sync(&self.hardware, s.hardware_rows().into_iter().map(|r| setting_row(r, false, 0)).collect());
+        sync(&self.about, s.about_rows().into_iter().map(|r| setting_row(r, false, 0)).collect());
         let all = s.rows();
-        let first = all.iter().position(|r| r.focusable());
-        let last = all.iter().rposition(|r| r.focusable());
         let rows = all
             .into_iter()
             .enumerate()
-            .map(|(i, r)| SettingRow {
-                reason: r.options.iter().find(|o| !o.enabled).map(|o| o.reason.as_str()).unwrap_or_default().into(),
-                kind: r.kind.name().into(),
-                label: r.label.into(),
-                hint: r.hint.into(),
-                options: ModelRc::new(VecModel::from(
-                    r.options
-                        .into_iter()
-                        .map(|o| OptionItem {
-                            label: o.label.into(),
-                            enabled: o.enabled,
-                            selected: o.selected,
-                            reason: o.reason.into(),
-                            cells: Rc::new(slint::VecModel::from(o.cells.into_iter().map(Into::into).collect::<Vec<slint::SharedString>>())).into(),
-                        })
-                        .collect::<Vec<_>>(),
-                )),
-                value: r.value.into(),
-                tag: r.tag.into(),
-                on: r.on,
-                focused: s.screen == Screen::Settings && !s.in_rail && i == s.row,
-                edge: i32::from(Some(i) == last && first != last) - i32::from(Some(i) == first && first != last),
-            })
+            .map(|(i, r)| setting_row(r, s.screen == Screen::Settings && i == s.row, 0))
             .collect();
         sync(&self.rows, rows);
         w.set_editing_name(s.editing_name);
+    }
+}
+
+fn setting_row(r: crate::state::Row, focused: bool, edge: i32) -> SettingRow {
+    // A drop-down shows the chosen option.
+    let value = match r.kind {
+        crate::state::RowKind::Choice if r.value.is_empty() => r.options.iter().find(|o| o.selected).map(|o| o.label.clone()).unwrap_or_default(),
+        _ => r.value.clone(),
+    };
+    SettingRow {
+        reason: r.options.iter().find(|o| !o.enabled).map(|o| o.reason.as_str()).unwrap_or_default().into(),
+        kind: r.kind.name().into(),
+        label: r.label.into(),
+        hint: r.hint.into(),
+        options: ModelRc::new(VecModel::from(
+            r.options
+                .into_iter()
+                .map(|o| OptionItem {
+                    label: o.label.into(),
+                    enabled: o.enabled,
+                    selected: o.selected,
+                    reason: o.reason.into(),
+                    cells: Rc::new(slint::VecModel::from(o.cells.into_iter().map(Into::into).collect::<Vec<slint::SharedString>>())).into(),
+                })
+                .collect::<Vec<_>>(),
+        )),
+        value: value.into(),
+        tag: r.tag.into(),
+        on: r.on,
+        focused,
+        edge,
     }
 }
 
@@ -626,6 +658,14 @@ pub fn run(platform: Platform, config_path: PathBuf, media: Arc<dyn MediaBackend
     let rows = Rc::new(VecModel::default());
     let chips = Rc::new(VecModel::default());
     let steps = Rc::new(VecModel::default());
+    let overview = Rc::new(VecModel::default());
+    let ticks = Rc::new(VecModel::default());
+    let hardware = Rc::new(VecModel::default());
+    let about = Rc::new(VecModel::default());
+    window.set_overview(ModelRc::from(overview.clone()));
+    window.set_ticks(ModelRc::from(ticks.clone()));
+    window.set_hardware(ModelRc::from(hardware.clone()));
+    window.set_about(ModelRc::from(about.clone()));
     window.set_rows(ModelRc::from(rows.clone()));
     window.set_chips(ModelRc::from(chips.clone()));
     window.set_steps(ModelRc::from(steps.clone()));
@@ -647,6 +687,10 @@ pub fn run(platform: Platform, config_path: PathBuf, media: Arc<dyn MediaBackend
         rows,
         chips,
         steps,
+        overview,
+        ticks,
+        hardware,
+        about,
     });
     CONTROLLER.with(|c| *c.borrow_mut() = Rc::downgrade(&controller));
     wire(&window, &controller);
@@ -686,29 +730,21 @@ mod tour {
     fn steps() -> Vec<Step> {
         vec![
             ("1-ready", Box::new(|c| {
-                c.on_status(Status::Ready { name: String::new(), address: Some("192.168.1.50".into()), last_error: None })
+                // Example name and documentation address (RFC 5737), so screenshots show no real ones.
+                c.state.borrow_mut().cfg.receiver.name = "LunaCast".into();
+                c.state.borrow_mut().phones = Some(crate::state::Phones::Ready);
+                c.on_status(Status::Ready { name: String::new(), address: Some("192.0.2.10".into()), last_error: None })
             })),
-            ("2-settings-receiver", Box::new(|c| c.apply(|s| s.open_settings()))),
-            ("3-settings-wifi", Box::new(|c| {
-                c.apply(|s| s.click_tab(1));
-                c.key("right");
+            ("2-rename-hover", Box::new(|c| c.apply(|s| s.start_rename()))),
+            ("3-panel", Box::new(|c| {
+                c.apply(|s| s.cancel_rename());
+                c.apply(|s| s.open_settings());
+                c.key("down");
+                c.key("down");
             })),
-            ("3b-settings-wifi-adapters-open", Box::new(|c| {
-                c.apply(|s| {
-                    s.cfg.ui.adapters_open = true;
-                    vec![]
-                })
-            })),
-            ("3c-settings-wifi-adapters-folded", Box::new(|c| {
-                c.apply(|s| {
-                    s.cfg.ui.adapters_open = false;
-                    vec![]
-                })
-            })),
-            ("4-settings-wifi-24ghz", Box::new(|c| c.key("left"))),
-            ("4b-settings-wifi-end", Box::new(|c| (0..12).for_each(|_| c.key("down")))),
-            ("4c-settings-wifi-top", Box::new(|c| (0..12).for_each(|_| c.key("up")))),
-            ("4d-settings-many-adapters", Box::new(|c| {
+            ("3b-panel-end", Box::new(|c| (0..14).for_each(|_| c.key("down")))),
+            ("4-hardware-open", Box::new(|c| {
+                c.apply(|s| s.close_settings());
                 use lumacast_receiver::adapters::{Adapter, AdapterKind::*};
                 let adapter = |kind, name: &str, interface: &str, driver: &str, mbps: Option<u64>, max_mbps| Adapter {
                     kind,
@@ -718,33 +754,34 @@ mod tour {
                     connected: mbps.is_some(),
                     mbps: mbps.filter(|_| kind == Lan),
                     max_mbps,
-                    address: mbps.map(|_| [192, 168, 100, 200].into()),
+                    address: mbps.map(|_| [192, 168, 1, 20].into()),
                 };
-                c.state.borrow_mut().cfg.ui.adapters_open = true;
                 c.state.borrow_mut().adapters = Some(vec![
-                    adapter(WiFi, "MEDIATEK MT7925 802.11be 160MHz 2x2 PCIe Wireless Network Adapter [Filogic 360]", "wlp4s0", "mt7925e", Some(1), None),
-                    adapter(Lan, "Intel Ethernet Controller I225-V", "enp3s0", "igc", Some(2500), Some(2500)),
-                    adapter(Lan, "Realtek RTL8111/8168/8211/8411 PCI Express Gigabit Ethernet Controller", "enp5s0", "r8169", Some(1000), Some(1000)),
-                    adapter(Lan, "Aquantia AQtion AQC107 NBase-T/IEEE 802.3an Ethernet Controller [Atlantic 10G]", "enp6s0", "atlantic", None, Some(10000)),
-                    adapter(Lan, "ASIX AX88179 (USB)", "enx000ec6000000", "ax88179_178a", None, Some(1000)),
+                    adapter(WiFi, "Intel Wi-Fi 7 BE200", "wlan0", "iwlwifi", Some(1), None),
+                    adapter(Lan, "Intel Ethernet Controller I226-V", "enp3s0", "igc", Some(2500), Some(2500)),
                 ]);
-                c.render();
+                c.state.borrow_mut().hardware = Some(lumacast_receiver::wifi_hardware::WifiHardware {
+                    ghz5: Some(true),
+                    ghz6: Some(true),
+                    wifi_direct: Some(true),
+                    generation: Some(7),
+                });
+                c.apply(|s| s.toggle_hardware());
             })),
-            ("4e-settings-many-adapters-end", Box::new(|c| (0..12).for_each(|_| c.key("down")))),
-            ("4f-settings-adapters-folded", Box::new(|c| {
+            ("5-hardware-folded", Box::new(|c| c.apply(|s| s.toggle_hardware()))),
+            ("6-about", Box::new(|c| {
                 c.apply(|s| {
-                    s.click_tab(1);
-                    let table = s.rows().iter().position(|r| r.id == crate::state::RowId::Adapters).unwrap_or(0);
-                    s.click_row(table)
+                    s.set_about(true);
+                    vec![]
                 })
             })),
-            ("5-settings-picture", Box::new(|c| {
-                c.apply(|s| s.click_tab(2));
-                c.key("right");
-                c.key("down");
+            ("7-connecting", Box::new(|c| {
+                c.apply(|s| {
+                    s.set_about(false);
+                    vec![]
+                });
+                c.on_status(Status::Connecting { source: "DESKTOP-7Q2".into(), step: 1 })
             })),
-            ("6-settings-about", Box::new(|c| c.apply(|s| s.click_tab(4)))),
-            ("7-connecting", Box::new(|c| c.on_status(Status::Connecting { source: "DESKTOP-7Q2".into(), step: 1 }))),
             ("7b-pin", Box::new(|c| c.on_status(Status::ShowPin { source: "Galaxy A24".into(), pin: "40318585".into() }))),
             ("8-casting", Box::new(|c| {
                 c.on_status(Status::Casting(CastInfo {
@@ -882,11 +919,17 @@ fn wire(window: &AppWindow, controller: &Rc<Controller>) {
             }
         }
     });
-    window.on_tab_clicked({
+    window.on_close_settings(on(Box::new(|c| c.apply(|s| s.close_settings()))));
+    window.on_rename(on(Box::new(|c| c.apply(|s| s.start_rename()))));
+    window.on_toggle_hardware(on(Box::new(|c| c.apply(|s| s.toggle_hardware()))));
+    window.on_show_about({
         let with = with.clone();
-        move |t| {
+        move |open| {
             if let Some(c) = with() {
-                c.apply(|s| s.click_tab(t.max(0) as usize));
+                c.apply(|s| {
+                    s.set_about(open);
+                    vec![]
+                });
             }
         }
     });

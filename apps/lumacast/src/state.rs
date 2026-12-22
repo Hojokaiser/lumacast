@@ -68,12 +68,26 @@ pub enum Effect {
     DetectHardware,
 }
 
-pub const TABS: [&str; 5] = ["Receiver", "Wi-Fi & LAN", "Picture & sound", "Keyboard & mouse", "About"];
-const BACK_INDEX: usize = TABS.len();
+/// What the remote focuses on the main page while the settings panel is closed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReadyFocus {
+    /// The hardware bar at the top (Enter folds it open and closed).
+    Hardware,
+    /// The receiver's name (Enter renames it).
+    Name,
+    /// The tab that opens the settings panel.
+    Panel,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RowKind {
+    /// A section title in the settings panel.
+    Heading,
+    /// A large on/off button at the top of the panel (keyboard & mouse, sound).
+    Quick,
     Choice,
+    /// A choice drawn as a slider (text size).
+    Slider,
     Stepper,
     Toggle,
     Text,
@@ -89,7 +103,10 @@ pub enum RowKind {
 impl RowKind {
     pub fn name(self) -> &'static str {
         match self {
+            RowKind::Heading => "heading",
+            RowKind::Quick => "quick",
             RowKind::Choice => "choice",
+            RowKind::Slider => "slider",
             RowKind::Stepper => "stepper",
             RowKind::Toggle => "toggle",
             RowKind::Text => "text",
@@ -102,7 +119,7 @@ impl RowKind {
     }
 
     pub fn focusable(self) -> bool {
-        matches!(self, RowKind::Choice | RowKind::Stepper | RowKind::Toggle | RowKind::Text)
+        matches!(self, RowKind::Quick | RowKind::Choice | RowKind::Slider | RowKind::Stepper | RowKind::Toggle | RowKind::Text)
     }
 }
 
@@ -148,7 +165,7 @@ pub struct Opt {
 impl Row {
     /// Rows the keyboard and remote can reach.
     pub fn focusable(&self) -> bool {
-        self.kind.focusable() || self.id == RowId::Adapters
+        self.kind.focusable()
     }
 }
 
@@ -298,11 +315,10 @@ pub struct UiState {
     pub wifi_driver: Option<String>,
     /// Android: LAN interfaces with chip and driver, told by the helper. Chip or driver may be empty.
     pub lan_chips: Vec<(String, String, String)>,
-    // Settings
-    pub tab: usize,
-    pub in_rail: bool,
-    pub rail_index: usize,
+    // Settings panel (Screen::Settings: the panel is open beside the main page)
     pub row: usize,
+    pub ready_focus: ReadyFocus,
+    pub about_open: bool,
     pub editing_name: bool,
     pub dirty: bool,
     // Casting
@@ -422,10 +438,9 @@ impl UiState {
             adapters: None,
             wifi_driver: None,
             lan_chips: Vec::new(),
-            tab: 0,
-            in_rail: true,
-            rail_index: 0,
             row: 0,
+            ready_focus: ReadyFocus::Panel,
+            about_open: false,
             editing_name: false,
             dirty: false,
             overlay: true,
@@ -452,23 +467,29 @@ impl UiState {
                 self.last_error = last_error.clone();
                 if matches!(self.screen, Screen::Connecting | Screen::Casting) {
                     self.screen = Screen::Ready;
+                    // Settings changed before a cast started apply now.
+                    if std::mem::take(&mut self.dirty) {
+                        fx.push(Effect::Restart);
+                    }
                 }
             }
             Status::Connecting { source, step } => {
                 self.connecting = ConnectingView { source: source.clone(), step: *step, pin: None };
-                if self.screen == Screen::Settings && self.editing_name {
+                if self.editing_name {
                     self.editing_name = false;
                     fx.push(Effect::FocusMain);
                 }
+                self.about_open = false;
                 self.screen = Screen::Connecting;
                 self.last_error = None;
             }
             Status::ShowPin { source, pin } => {
                 self.connecting = ConnectingView { source: source.clone(), step: 0, pin: Some(pin.clone()) };
-                if self.screen == Screen::Settings && self.editing_name {
+                if self.editing_name {
                     self.editing_name = false;
                     fx.push(Effect::FocusMain);
                 }
+                self.about_open = false;
                 // The PIN must be seen even when the settings are open.
                 self.screen = Screen::Connecting;
                 self.last_error = None;
@@ -510,11 +531,17 @@ impl UiState {
     // ------------------------------------------------------------ keys
 
     pub fn key(&mut self, key: Key) -> Vec<Effect> {
+        if self.about_open {
+            self.about_open = false;
+            return vec![];
+        }
+        if self.editing_name {
+            // Only Back/Up/Down reach us while typing (the text field takes the rest).
+            self.editing_name = false;
+            return vec![Effect::FocusMain];
+        }
         match self.screen {
-            Screen::Ready => match key {
-                Key::Enter => self.open_settings(),
-                _ => vec![],
-            },
+            Screen::Ready => self.ready_key(key),
             Screen::Connecting => match key {
                 Key::Enter | Key::Back => vec![Effect::Disconnect],
                 _ => vec![],
@@ -524,22 +551,83 @@ impl UiState {
         }
     }
 
+    /// The main page with the panel closed: up and down move between the hardware bar, the
+    /// name and the panel's tab; Enter uses the focused one, right opens the panel.
+    fn ready_key(&mut self, key: Key) -> Vec<Effect> {
+        use ReadyFocus::*;
+        match key {
+            Key::Up => {
+                self.ready_focus = match self.ready_focus {
+                    Panel => Name,
+                    _ => Hardware,
+                };
+                vec![]
+            }
+            Key::Down => {
+                self.ready_focus = match self.ready_focus {
+                    Hardware => Name,
+                    _ => Panel,
+                };
+                vec![]
+            }
+            Key::Right => self.open_settings(),
+            Key::Back if self.cfg.ui.adapters_open => self.toggle_hardware(),
+            Key::Enter => match self.ready_focus {
+                Hardware => self.toggle_hardware(),
+                Name => self.start_rename(),
+                Panel => self.open_settings(),
+            },
+            _ => vec![],
+        }
+    }
+
+    /// Opens the settings panel beside the main page, on its first row.
     pub fn open_settings(&mut self) -> Vec<Effect> {
         self.screen = Screen::Settings;
-        self.in_rail = true;
-        self.rail_index = self.tab;
-        self.row = 0;
+        self.ready_focus = ReadyFocus::Panel;
+        self.row = self.focusable_rows().first().copied().unwrap_or(0);
         vec![Effect::DetectHardware]
     }
 
-    fn close_settings(&mut self) -> Vec<Effect> {
-        self.screen = Screen::Ready;
-        self.editing_name = false;
+    /// Closes the panel; changed settings restart the receiver now.
+    pub fn close_settings(&mut self) -> Vec<Effect> {
+        if self.screen == Screen::Settings {
+            self.screen = Screen::Ready;
+        }
         if std::mem::take(&mut self.dirty) {
             vec![Effect::Restart]
         } else {
             vec![]
         }
+    }
+
+    /// Folds the hardware bar at the top open or closed, and remembers it.
+    pub fn toggle_hardware(&mut self) -> Vec<Effect> {
+        self.cfg.ui.adapters_open = !self.cfg.ui.adapters_open;
+        let mut fx = vec![Effect::Save];
+        if self.cfg.ui.adapters_open {
+            fx.push(Effect::DetectHardware);
+        }
+        fx
+    }
+
+    /// The name on the main page becomes editable (the pencil, a click on the name, or Enter).
+    pub fn start_rename(&mut self) -> Vec<Effect> {
+        if matches!(self.screen, Screen::Connecting | Screen::Casting) {
+            return vec![];
+        }
+        self.editing_name = true;
+        self.ready_focus = ReadyFocus::Name;
+        vec![Effect::EditName]
+    }
+
+    pub fn cancel_rename(&mut self) -> Vec<Effect> {
+        self.editing_name = false;
+        vec![Effect::FocusMain]
+    }
+
+    pub fn set_about(&mut self, open: bool) {
+        self.about_open = open;
     }
 
     fn casting_key(&mut self, key: Key) -> Vec<Effect> {
@@ -582,49 +670,20 @@ impl UiState {
         self.rows().iter().enumerate().filter(|(_, r)| r.focusable()).map(|(i, _)| i).collect()
     }
 
+    /// The open panel: up and down move between rows, left and right change the focused row,
+    /// Enter switches or moves on, Back closes the panel.
     fn settings_key(&mut self, key: Key) -> Vec<Effect> {
-        if self.editing_name {
-            // Only Back/Up/Down reach us while typing (the text field takes the rest).
-            self.editing_name = false;
-            return match key {
-                Key::Up | Key::Down => {
-                    let mut fx = vec![Effect::FocusMain];
-                    fx.extend(self.settings_key(key));
-                    fx
-                }
-                _ => vec![Effect::FocusMain],
-            };
+        if key == Key::Back {
+            return self.close_settings();
         }
-        if self.in_rail {
-            match key {
-                Key::Up if self.rail_index > 0 => {
-                    self.rail_index -= 1;
-                    self.select_tab(self.rail_index);
-                }
-                Key::Down if self.rail_index < BACK_INDEX => {
-                    self.rail_index += 1;
-                    if self.rail_index < BACK_INDEX {
-                        self.select_tab(self.rail_index);
-                    }
-                }
-                Key::Right | Key::Enter if self.rail_index < BACK_INDEX => {
-                    if let Some(first) = self.focusable_rows().first() {
-                        self.in_rail = false;
-                        self.row = *first;
-                    }
-                }
-                Key::Enter => return self.close_settings(),
-                Key::Back => return self.close_settings(),
-                _ => {}
-            }
-            return vec![];
-        }
-
         let rows = self.rows();
         let focusable = self.focusable_rows();
-        let Some(pos) = focusable.iter().position(|r| *r == self.row) else {
-            self.in_rail = true;
-            return vec![];
+        let pos = match focusable.iter().position(|r| *r == self.row) {
+            Some(p) => p,
+            None => {
+                self.row = focusable.first().copied().unwrap_or(0);
+                return vec![];
+            }
         };
         let row = rows[self.row].clone();
         match key {
@@ -640,53 +699,23 @@ impl UiState {
                 }
                 vec![]
             }
-            Key::Back => {
-                self.in_rail = true;
-                self.rail_index = self.tab;
-                vec![]
-            }
             Key::Left | Key::Right => {
                 let dir = if key == Key::Left { -1 } else { 1 };
                 match row.kind {
-                    RowKind::Choice | RowKind::Stepper => {
+                    RowKind::Choice | RowKind::Slider | RowKind::Stepper => {
                         if self.change(row.id, dir) {
                             self.changed()
-                        } else if dir < 0 {
-                            self.in_rail = true;
-                            self.rail_index = self.tab;
-                            vec![]
                         } else {
                             vec![]
                         }
                     }
-                    RowKind::Toggle => {
-                        if dir < 0 && !row.on || dir > 0 && row.on {
-                            if dir < 0 {
-                                self.in_rail = true;
-                                self.rail_index = self.tab;
-                            }
-                            vec![]
-                        } else {
-                            self.toggle_row(row.id)
-                        }
-                    }
-                    _ => {
-                        if dir < 0 {
-                            self.in_rail = true;
-                            self.rail_index = self.tab;
-                        }
-                        vec![]
-                    }
+                    RowKind::Toggle | RowKind::Quick if (dir < 0) == row.on => self.toggle_row(row.id),
+                    _ => vec![],
                 }
             }
             Key::Enter => match row.kind {
-                RowKind::Devices if row.id == RowId::Adapters => self.fold_adapters(),
-                RowKind::Toggle => self.toggle_row(row.id),
-                RowKind::Text => {
-                    self.editing_name = true;
-                    vec![Effect::EditName]
-                }
-                RowKind::Choice | RowKind::Stepper => {
+                RowKind::Toggle | RowKind::Quick => self.toggle_row(row.id),
+                RowKind::Choice | RowKind::Slider | RowKind::Stepper => {
                     if self.change(row.id, 1) {
                         self.changed()
                     } else {
@@ -695,18 +724,8 @@ impl UiState {
                 }
                 _ => vec![],
             },
+            Key::Back => vec![],
         }
-    }
-
-    /// Folds the adapter table open or closed, and remembers it (no restart needed).
-    fn fold_adapters(&mut self) -> Vec<Effect> {
-        self.cfg.ui.adapters_open = !self.cfg.ui.adapters_open;
-        vec![Effect::Save]
-    }
-
-    fn select_tab(&mut self, tab: usize) {
-        self.tab = tab;
-        self.row = 0;
     }
 
     fn changed(&mut self) -> Vec<Effect> {
@@ -715,11 +734,7 @@ impl UiState {
         if id != RowId::TextSize {
             self.dirty = true;
         }
-        let mut fx = vec![Effect::Save];
-        if id == RowId::Fullscreen {
-            fx.push(Effect::SetFullscreen(self.cfg.ui.fullscreen));
-        }
-        fx
+        vec![Effect::Save]
     }
 
     /// The text size in use: Auto is medium on a PC and large on a TV, read from across the room.
@@ -733,31 +748,15 @@ impl UiState {
 
     // ------------------------------------------------------------ clicks
 
-    pub fn click_tab(&mut self, tab: usize) -> Vec<Effect> {
-        if tab >= BACK_INDEX {
-            return self.close_settings();
-        }
-        self.in_rail = true;
-        self.rail_index = tab;
-        self.select_tab(tab);
-        vec![]
-    }
-
     pub fn click_row(&mut self, index: usize) -> Vec<Effect> {
         let rows = self.rows();
         let Some(row) = rows.get(index) else { return vec![] };
         if !row.focusable() {
             return vec![];
         }
-        self.in_rail = false;
         self.row = index;
         match row.kind {
-            RowKind::Devices if row.id == RowId::Adapters => self.fold_adapters(),
-            RowKind::Toggle => self.toggle_row(row.id),
-            RowKind::Text => {
-                self.editing_name = true;
-                vec![Effect::EditName]
-            }
+            RowKind::Toggle | RowKind::Quick => self.toggle_row(row.id),
             _ => vec![],
         }
     }
@@ -768,12 +767,6 @@ impl UiState {
         if row.options.get(option).map_or(true, |o| !o.enabled) {
             return vec![];
         }
-        if row.id == RowId::Adapters {
-            self.in_rail = false;
-            self.row = index;
-            return self.fold_adapters();
-        }
-        self.in_rail = false;
         self.row = index;
         self.set_option(row.id, option);
         self.changed()
@@ -782,7 +775,6 @@ impl UiState {
     pub fn click_step(&mut self, index: usize, dir: i32) -> Vec<Effect> {
         let rows = self.rows();
         let Some(row) = rows.get(index) else { return vec![] };
-        self.in_rail = false;
         self.row = index;
         if self.change(row.id, dir) {
             self.changed()
@@ -803,8 +795,13 @@ impl UiState {
         let mut fx = vec![Effect::FocusMain];
         if !name.is_empty() && name != self.cfg.receiver.name {
             self.cfg.receiver.name = name;
-            self.dirty = true;
             fx.push(Effect::Save);
+            // With the panel closed nothing else is pending: the new name applies at once.
+            if self.screen == Screen::Settings {
+                self.dirty = true;
+            } else {
+                fx.push(Effect::Restart);
+            }
         }
         fx
     }
@@ -979,194 +976,203 @@ impl UiState {
 
     // ------------------------------------------------------------ rows
 
-    pub fn pane_title(&self) -> (&'static str, String) {
-        match self.tab {
-            0 => ("Receiver", "How this screen appears on your PC.".into()),
-            1 => ("Wi-Fi & LAN", "What this device has, and the settings for Wi-Fi Direct connections.".into()),
-            2 => ("Picture & sound", "What the PC is asked to send.".into()),
-            3 => ("Keyboard & mouse", format!("Control the PC from this {}.", self.device_word())),
-            _ => ("About", format!("LunaCast {}", self.device.version)),
-        }
-    }
-
+    /// The settings panel, top to bottom: the two quick switches, then Network, Picture and
+    /// Display. Everything the app lets you set is here, except the name (on the main page)
+    /// and full screen (its own button).
     pub fn rows(&self) -> Vec<Row> {
         let cfg = &self.cfg;
         let radio = &cfg.wifi.radio;
-        match self.tab {
-            0 => {
-                let mut rows = vec![Row::new(RowId::Name, RowKind::Text, "Name").hint("Shown in Win + K").value(&cfg.receiver.name)];
-                if self.platform != Platform::AndroidTv {
-                    rows.push(
-                        Row::new(RowId::Fullscreen, RowKind::Toggle, "Full screen").hint("Like a TV").on(cfg.ui.fullscreen),
-                    );
-                }
-                let size = self.text_size();
-                rows.push(Row::new(RowId::TextSize, RowKind::Choice, "Text size").hint("Shows at once").options(
-                    [("Small", TextSize::Small), ("Medium", TextSize::Medium), ("Large", TextSize::Large)]
+        let mut rows = vec![
+            Row::new(RowId::Uibc, RowKind::Quick, "Keyboard & mouse").hint("From the next connection").on(cfg.input.uibc),
+            Row::new(RowId::Audio, RowKind::Quick, "Sound").on(cfg.audio.enabled),
+            Row::new(RowId::Static, RowKind::Heading, "Network"),
+        ];
+        if self.platform == Platform::Windows {
+            rows.push(
+                Row::new(RowId::OwnReceiver, RowKind::Toggle, "LunaCast's own receiver")
+                    .hint("Experimental. Off: Windows' receiver")
+                    .on(cfg.receiver.windows_own),
+            );
+        }
+        if let Some(phones) = &self.phones {
+            let hint = match phones {
+                Phones::Ready => "Phones and Windows PCs list this PC",
+                Phones::Starting | Phones::SettingUp => "Starting…",
+                Phones::Off => "Off",
+                Phones::NeedsSetup => "Asks for your password once",
+                Phones::Unavailable(_) => "Not available on this PC",
+            };
+            rows.push(
+                Row::new(RowId::Phones, RowKind::Toggle, "Phones & Win + K")
+                    .hint(hint)
+                    .on(matches!(phones, Phones::Ready | Phones::Starting)),
+            );
+        }
+        if let (Platform::AndroidTv, Some(win_k)) = (self.platform, &self.win_k) {
+            let hint = match win_k {
+                WinK::Visible => "Phones and Windows PCs can find this device",
+                WinK::Starting => "Starting…",
+                WinK::Unsupported(_) => "Not available on this device",
+                _ => "Needs Wireless debugging",
+            };
+            rows.push(
+                Row::new(RowId::Helper, RowKind::Toggle, "Phones & Win + K")
+                    .hint(hint)
+                    .on(matches!(win_k, WinK::Visible | WinK::Starting)),
+            );
+        }
+        // Only when something needs doing: what Wi-Fi Direct is waiting for.
+        if let Some(card) = self.win_k_card().filter(|_| self.win_k != Some(WinK::Visible)).or_else(|| self.phones_card()) {
+            rows.push(Row::new(RowId::Static, RowKind::Note, card.label).value(card.value));
+        }
+        if self.platform == Platform::Linux {
+            let channel_value = match radio.channel {
+                Some(c) => c.to_string(),
+                None => "Automatic".into(),
+            };
+            let channel_tag = match radio.channel {
+                Some(c) => format!("{} MHz", wifi_config::freq_mhz(radio.band, c).unwrap_or_default()),
+                None => format!("uses {}", wifi_config::default_channel(radio.band)),
+            };
+            rows.extend([
+                Row::new(RowId::Mode, RowKind::Choice, "Be visible by").options(vec![
+                    opt("Answering searches", cfg.wifi.advertise_mode == AdvertiseMode::Listen, None),
+                    opt("Always broadcasting", cfg.wifi.advertise_mode == AdvertiseMode::Group, None),
+                ]),
+                Row::new(RowId::Band, RowKind::Choice, "Band").options(
+                    BANDS.iter().map(|b| opt(band_label(*b), *b == radio.band, self.band_problem(*b))).collect(),
+                ),
+                Row::new(RowId::Channel, RowKind::Stepper, "Channel").value(channel_value).tag(channel_tag),
+                Row::new(RowId::Width, RowKind::Choice, "Channel width").hint("Win + K; phones get 20 MHz").options(
+                    WIDTHS.iter().map(|w| opt(&format!("{} MHz", w.mhz()), *w == radio.width, width_problem(radio, *w))).collect(),
+                ),
+                Row::new(RowId::Generation, RowKind::Choice, "Wi-Fi generation").options(
+                    GENERATIONS
                         .iter()
-                        .map(|(label, t)| opt(label, *t == size, None))
+                        .map(|g| opt(&format!("Wi-Fi {}", gen_number(*g)), *g == radio.generation, self.generation_limit(*g).or_else(|| generation_problem(radio, *g))))
                         .collect(),
-                ));
-                if self.platform == Platform::Windows {
-                    rows.push(
-                        Row::new(RowId::OwnReceiver, RowKind::Toggle, "LunaCast's own receiver")
-                            .hint("Experimental. Off: Windows' receiver")
-                            .on(cfg.receiver.windows_own),
-                    );
+                ),
+                Row::new(RowId::Static, RowKind::KeyValue, "Wi-Fi Direct now")
+                    .value(p2p_link_now().unwrap_or_else(|| "no phone connected".into())),
+            ]);
+        } else {
+            // Windows and Android TV form Wi-Fi Direct links themselves: apps can't choose
+            // the band, channel, generation or width, so don't offer choices that do nothing.
+            let manager = if self.platform == Platform::Windows { "Windows" } else { "Android TV" };
+            rows.push(Row::new(RowId::Static, RowKind::Note, "").value(format!(
+                "{manager} chooses Wi-Fi Direct's band, channel, generation and width itself. For the best picture, cast over your network (LAN)."
+            )));
+        }
+        let latency_tag = match cfg.video.latency_ms {
+            0..=60 => "lowest lag",
+            200.. => "smoothest",
+            _ => "balanced",
+        };
+        rows.extend([
+            Row::new(RowId::Static, RowKind::Heading, "Picture"),
+            Row::new(RowId::Picture, RowKind::Choice, "Picture")
+                .hint(match cfg.video.picture {
+                    Picture::Whole => "Black bars included",
+                    Picture::Trim => "No black bars, whole picture",
+                    Picture::Fill => "No black bars, edges cut off",
+                })
+                .options(vec![
+                    opt("As sent", cfg.video.picture == Picture::Whole, None),
+                    opt("No bars", cfg.video.picture == Picture::Trim, None),
+                    opt("Fill", cfg.video.picture == Picture::Fill, None),
+                ]),
+            Row::new(RowId::Resolution, RowKind::Choice, "Resolution").options(vec![
+                opt("720p", cfg.video.max_resolution == Resolution::P720, None),
+                opt("1080p", cfg.video.max_resolution == Resolution::P1080, None),
+            ]),
+            Row::new(RowId::Fps, RowKind::Choice, "Frame rate")
+                .options(FPS.iter().map(|f| opt(&format!("{f} fps"), *f == cfg.video.max_fps, None)).collect()),
+            Row::new(RowId::Latency, RowKind::Stepper, "Delay").value(format!("{} ms", cfg.video.latency_ms)).tag(latency_tag),
+        ]);
+        if self.platform != Platform::AndroidTv {
+            rows.push(Row::new(RowId::FitWindow, RowKind::Toggle, "Window fits picture").hint("Tall for an upright phone").on(cfg.ui.fit_window));
+        }
+        let size = self.text_size();
+        rows.extend([
+            Row::new(RowId::Static, RowKind::Heading, "Display"),
+            Row::new(RowId::TextSize, RowKind::Slider, "Text size").options(
+                [("Small", TextSize::Small), ("Medium", TextSize::Medium), ("Large", TextSize::Large)]
+                    .iter()
+                    .map(|(label, t)| opt(label, *t == size, None))
+                    .collect(),
+            ),
+        ]);
+        rows
+    }
+
+    /// The hardware bar folded open: every network adapter, then what the Wi-Fi chip can do.
+    pub fn hardware_rows(&self) -> Vec<Row> {
+        vec![self.adapters_card(), self.wifi_capability_card()]
+    }
+
+    /// The folded hardware bar: a tick or cross for what matters to casting.
+    /// None: not known yet.
+    pub fn hardware_ticks(&self) -> Vec<(String, Option<bool>)> {
+        let mut ticks = Vec::new();
+        match self.hardware {
+            Some(hw) => {
+                ticks.push(("Wi-Fi Direct".into(), hw.wifi_direct));
+                ticks.push(("5 GHz".into(), hw.ghz5));
+                ticks.push(("6 GHz".into(), hw.ghz6));
+                if let Some(g) = hw.generation {
+                    ticks.push((format!("Wi-Fi {g}"), Some(true)));
                 }
-                if let Some(phones) = &self.phones {
-                    let hint = match phones {
-                        Phones::Ready => "Phones and Windows PCs list this PC",
-                        Phones::Starting | Phones::SettingUp => "Starting…",
-                        Phones::Off => "Off",
-                        Phones::NeedsSetup => "Asks for your password once",
-                        Phones::Unavailable(_) => "Not available on this PC",
-                    };
-                    rows.push(
-                        Row::new(RowId::Phones, RowKind::Toggle, "Phones & Win + K")
-                            .hint(hint)
-                            .on(matches!(phones, Phones::Ready | Phones::Starting)),
-                    );
-                }
-                if let (Platform::AndroidTv, Some(win_k)) = (self.platform, &self.win_k) {
-                    let hint = match win_k {
-                        WinK::Visible => "Phones and Windows PCs can find this device",
-                        WinK::Starting => "Starting…",
-                        WinK::Unsupported(_) => "Not available on this device",
-                        _ => "Needs Wireless debugging",
-                    };
-                    rows.push(
-                        Row::new(RowId::Helper, RowKind::Toggle, "Phones & Win + K")
-                            .hint(hint)
-                            .on(matches!(win_k, WinK::Visible | WinK::Starting)),
-                    );
-                }
-                match self.win_k_card().or_else(|| self.phones_card()) {
-                    Some(card) => rows.push(card),
-                    None => rows.push(Row::new(RowId::Static, RowKind::Card, "Stays on your Wi-Fi").value(format!(
-                        "Windows finds this receiver over Wi-Fi Direct, then streams over your network, so the {} never leaves your Wi-Fi.",
-                        self.device_word()
-                    ))),
-                }
-                rows
             }
-            1 => {
-                let channel_value = match radio.channel {
-                    Some(c) => format!("Channel {c}"),
-                    None => "Automatic".into(),
-                };
-                let channel_tag = match radio.channel {
-                    Some(c) => {
-                        let mhz = wifi_config::freq_mhz(radio.band, c).unwrap_or_default();
-                        if radio.band == Band::Ghz6 && wifi_config::is_psc(c) {
-                            format!("{mhz} MHz · preferred")
-                        } else {
-                            format!("{mhz} MHz")
-                        }
-                    }
-                    None => format!("uses {}", wifi_config::default_channel(radio.band)),
-                };
-                if self.platform != Platform::Linux {
-                    // Windows and Android TV form Wi-Fi Direct links themselves: apps can't choose
-                    // the band, channel, generation or width, so don't offer choices that do nothing.
-                    let manager = if self.platform == Platform::Windows { "Windows" } else { "Android TV" };
-                    return vec![
-                        self.adapters_card(),
-                        self.wifi_capability_card(),
-                        Row::new(RowId::Static, RowKind::Card, "Wi-Fi Direct").value(format!(
-                            "{manager} chooses Wi-Fi Direct's band, channel, generation and width itself. Apps can't set them, so LunaCast offers these choices only on Linux. For the best picture, cast over your network (LAN)."
-                        )),
-                    ];
-                }
-                let link = p2p_link_now();
-                let mut rows = vec![
-                    // What the device has comes first. Always the same cards, so the rows below keep their place.
-                    self.adapters_card(),
-                    self.wifi_capability_card(),
-                    Row::new(RowId::Static, RowKind::KeyValue, "Wi-Fi Direct now")
-                        .value(link.unwrap_or_else(|| "no phone connected".into())),
-                    Row::new(RowId::Band, RowKind::Choice, "Band").options(
-                        BANDS.iter().map(|b| opt(band_label(*b), *b == radio.band, self.band_problem(*b))).collect(),
-                    ),
-                    Row::new(RowId::Channel, RowKind::Stepper, "Channel").hint("← → to change").value(channel_value).tag(channel_tag),
-                    Row::new(RowId::Generation, RowKind::Choice, "Wi-Fi generation").hint("Win + K group; phones: see below").options(
-                        GENERATIONS
-                            .iter()
-                            .map(|g| opt(&format!("Wi-Fi {}", gen_number(*g)), *g == radio.generation, self.generation_limit(*g).or_else(|| generation_problem(radio, *g))))
-                            .collect(),
-                    ),
-                    Row::new(RowId::Width, RowKind::Choice, "Channel width").hint("Win + K group; phones: see below").options(
-                        WIDTHS
-                            .iter()
-                            .map(|w| opt(&format!("{} MHz", w.mhz()), *w == radio.width, width_problem(radio, *w)))
-                            .collect(),
-                    ),
-                    Row::new(RowId::Mode, RowKind::Choice, "Be visible by").hint("How Windows finds it").options(vec![
-                        opt("Answering searches", cfg.wifi.advertise_mode == AdvertiseMode::Listen, None),
-                        opt("Always broadcasting", cfg.wifi.advertise_mode == AdvertiseMode::Group, None),
-                    ]),
-                ];
-                if radio.band == Band::Ghz5 {
-                    rows.push(Row::new(RowId::Static, RowKind::Note, "").value("Radar channels 52–144 are skipped. Wi-Fi Direct can't start on them."));
-                }
-                rows.push(Row::new(RowId::Static, RowKind::Card, "While on your Wi-Fi").value(
-                    "Most adapters can use one channel at a time, so Wi-Fi Direct follows your router while connected. These settings apply when the receiver isn't on Wi-Fi.",
-                ));
-                rows.push(Row::new(RowId::Static, RowKind::Note, "").value(
-                    "When a phone connects, NetworkManager and wpa_supplicant build the link at 20 MHz, whatever is chosen here. Band and channel apply; \"Wi-Fi Direct now\" shows what the link really uses.",
-                ));
-                rows
+            None if self.adapters.as_ref().is_some_and(|a| !a.iter().any(|a| a.kind == AdapterKind::WiFi)) => {
+                ticks.push(("Wi-Fi".into(), Some(false)));
             }
-            2 => {
-                let latency_tag = match cfg.video.latency_ms {
-                    0..=60 => "lowest lag",
-                    200.. => "smoothest",
-                    _ => "balanced",
-                };
-                vec![
-                    Row::new(RowId::Resolution, RowKind::Choice, "Resolution").options(vec![
-                        opt("720p", cfg.video.max_resolution == Resolution::P720, None),
-                        opt("1080p", cfg.video.max_resolution == Resolution::P1080, None),
-                    ]),
-                    Row::new(RowId::Picture, RowKind::Choice, "Picture")
-                        .hint(match cfg.video.picture {
-                            Picture::Whole => "Black bars included",
-                            Picture::Trim => "No black bars, whole picture",
-                            Picture::Fill => "No black bars, edges cut off",
-                        })
-                        .options(vec![
-                            opt("As sent", cfg.video.picture == Picture::Whole, None),
-                            opt("No bars", cfg.video.picture == Picture::Trim, None),
-                            opt("Fill", cfg.video.picture == Picture::Fill, None),
-                        ]),
-                    Row::new(RowId::FitWindow, RowKind::Toggle, "Window fits picture")
-                        .hint("Tall for an upright phone")
-                        .on(cfg.ui.fit_window),
-                    Row::new(RowId::Fps, RowKind::Choice, "Frame rate")
-                        .options(FPS.iter().map(|f| opt(&format!("{f} fps"), *f == cfg.video.max_fps, None)).collect()),
-                    Row::new(RowId::Latency, RowKind::Stepper, "Delay")
-                        .hint("← → to change")
-                        .value(format!("{} ms", cfg.video.latency_ms))
-                        .tag(latency_tag),
-                    Row::new(RowId::Audio, RowKind::Toggle, "Sound").on(cfg.audio.enabled),
-                    Row::new(RowId::Static, RowKind::Note, "").value(
-                        "Protected video (for example some streaming services) shows as black. That needs HDCP, which isn't supported.",
-                    ),
-                ]
-                .into_iter()
-                .filter(|r| r.id != RowId::FitWindow || self.platform != Platform::AndroidTv)
-                .collect()
+            None => ticks.push(("Checking Wi-Fi…".into(), None)),
+        }
+        let lan: Vec<&Adapter> = self.adapters.iter().flatten().filter(|a| a.kind == AdapterKind::Lan).collect();
+        let fastest = lan.iter().filter(|a| a.connected).filter_map(|a| a.mbps.or(a.max_mbps)).max();
+        match (lan.is_empty(), lan.iter().any(|a| a.connected), fastest) {
+            _ if self.adapters.is_none() => {}
+            (true, _, _) => ticks.push(("LAN".into(), Some(false))),
+            (false, true, Some(mbps)) => ticks.push((format!("LAN {}", speed(mbps)), Some(true))),
+            (false, true, None) => ticks.push(("LAN".into(), Some(true))),
+            (false, false, _) => ticks.push(("LAN not connected".into(), None)),
+        }
+        ticks
+    }
+
+    /// The thin strip shown while the panel is closed: the current settings, one short item each.
+    pub fn overview(&self) -> Vec<String> {
+        let cfg = &self.cfg;
+        let mut items = Vec::new();
+        if self.platform == Platform::Linux {
+            let radio = &cfg.wifi.radio;
+            items.push(band_label(radio.band).to_string());
+            items.push(radio.channel.map_or("ch auto".to_string(), |c| format!("ch {c}")));
+            items.push(format!("{} MHz", radio.width.mhz()));
+            items.push(format!("Wi-Fi {}", gen_number(radio.generation)));
+        }
+        items.push(
+            match cfg.video.picture {
+                Picture::Whole => "As sent",
+                Picture::Trim => "No bars",
+                Picture::Fill => "Fill",
             }
-            3 => vec![
-                Row::new(RowId::Uibc, RowKind::Toggle, "Allow control")
-                    .hint("From the next connection")
-                    .on(cfg.input.uibc),
-                Row::new(RowId::Static, RowKind::Card, "Control the casting PC").value(format!(
-                    "While a PC casts, this {}'s keyboard and mouse work on that PC: typing, clicking, right-clicking and scrolling. Press Ctrl + Alt + Esc, or move the mouse to the top edge, for LunaCast's own controls; F11 still switches full screen. Phones usually don't accept it.",
-                    self.device_word()
-                )),
-            ],
-            _ => {
+            .into(),
+        );
+        items.push(
+            match cfg.video.max_resolution {
+                Resolution::P720 => "720p",
+                Resolution::P1080 => "1080p",
+            }
+            .into(),
+        );
+        items.push(format!("{} fps", cfg.video.max_fps));
+        items.push(format!("{} ms", cfg.video.latency_ms));
+        items
+    }
+
+    /// The About box (the version number at the bottom left): versions, codecs and credits.
+    pub fn about_rows(&self) -> Vec<Row> {
                 let mut rows = vec![
                 Row::new(RowId::Static, RowKind::KeyValue, "Address")
                     .value(self.device.address.clone().unwrap_or_else(|| "not connected".into())),
@@ -1199,8 +1205,6 @@ impl UiState {
                     _ => "Also uses Symphonia (AAC-LC, MPL-2.0), Slint and the Inter font (OFL). Free and open source.",
                 }));
                 rows
-            }
-        }
     }
 
     // ------------------------------------------------------------ ready screen
@@ -1316,7 +1320,6 @@ impl UiState {
     }
 
     /// Every network adapter in one table (Type, Name, Status, Speed now, Max speed, Driver).
-    /// Folded, it shows one summary line, so the settings below fit without scrolling.
     fn adapters_card(&self) -> Row {
         let wifi: Vec<Adapter> = self.adapters.iter().flatten().filter(|a| a.kind == AdapterKind::WiFi).cloned().collect();
         let mut lan: Vec<Adapter> = self.adapters.iter().flatten().filter(|a| a.kind == AdapterKind::Lan).cloned().collect();
@@ -1343,7 +1346,6 @@ impl UiState {
             }
         }
         let generation = self.hardware.and_then(|h| h.generation);
-        let open = self.cfg.ui.adapters_open;
         let mut rows: Vec<Opt> =
             wifi.iter().map(|a| device(a, self.wifi_driver.as_deref(), wifi_max_mbps(generation, &a.name))).collect();
         rows.extend(lan.iter().map(|a| device(a, None, None)));
@@ -1358,29 +1360,12 @@ impl UiState {
                 lines.push("No LAN adapter found.".into());
             }
         }
-        if !open {
-            // One line instead of the table.
-            let summary = |kind: &str, list: &[Adapter]| {
-                let on: Vec<&Adapter> = list.iter().filter(|a| a.connected).collect();
-                match (on.len(), on.first().and_then(|a| a.mbps)) {
-                    (_, _) if list.is_empty() => None,
-                    (0, _) => Some(format!("{kind}: not connected")),
-                    (1, Some(mbps)) => Some(format!("{kind}: connected, {}", speed(mbps))),
-                    (n, _) => Some(format!("{kind}: {n} of {} connected", list.len())),
-                }
-            };
-            let mut parts: Vec<String> = [summary("Wi-Fi", &wifi), summary("LAN", &lan)].into_iter().flatten().collect();
-            if !rows.is_empty() {
-                parts.push(format!("{} adapters", rows.len()));
-                lines.insert(0, parts.join(" · "));
-            }
-            rows.clear();
-        } else if !rows.is_empty() {
+        if !rows.is_empty() {
             // The first row holds the column titles.
             let header = Opt { cells: ADAPTER_COLUMNS.iter().map(|c| c.to_string()).collect(), ..Opt::default() };
             rows.insert(0, header);
         }
-        Row::new(RowId::Adapters, RowKind::Devices, "Network adapters").options(rows).value(lines.join("\n")).on(open)
+        Row::new(RowId::Adapters, RowKind::Devices, "Network adapters").options(rows).value(lines.join("\n")).on(true)
     }
 
     /// What the Wi-Fi chip can do, as ticks: generations, bands and Wi-Fi Direct.
@@ -1512,39 +1497,42 @@ mod tests {
     }
 
     #[test]
-    fn ready_enter_opens_settings_and_back_returns() {
+    fn ready_enter_opens_the_panel_and_back_closes_it() {
         let mut s = state();
+        assert_eq!(s.ready_focus, ReadyFocus::Panel);
         s.key(Key::Enter);
         assert_eq!(s.screen, Screen::Settings);
-        assert!(s.in_rail);
+        assert_eq!(s.rows()[s.row].id, RowId::Uibc, "the first row has the focus");
         assert_eq!(s.key(Key::Back), vec![]);
         assert_eq!(s.screen, Screen::Ready);
     }
 
     #[test]
-    fn rail_moves_select_tabs_and_back_entry_closes() {
+    fn remote_reaches_hardware_name_and_panel() {
         let mut s = state();
-        s.open_settings();
+        s.key(Key::Up);
+        assert_eq!(s.ready_focus, ReadyFocus::Name);
+        assert_eq!(s.key(Key::Enter), vec![Effect::EditName]);
+        assert!(s.editing_name);
+        assert_eq!(s.key(Key::Back), vec![Effect::FocusMain], "Esc cancels renaming");
+        assert!(!s.editing_name);
+        s.key(Key::Up);
+        assert_eq!(s.ready_focus, ReadyFocus::Hardware);
+        assert_eq!(s.key(Key::Enter), vec![Effect::Save, Effect::DetectHardware]);
+        assert!(s.cfg.ui.adapters_open);
+        assert_eq!(s.key(Key::Back), vec![Effect::Save], "Back folds it again");
         s.key(Key::Down);
-        assert_eq!(s.tab, 1);
-        for _ in 0..10 {
-            s.key(Key::Down);
-        }
-        assert_eq!(s.rail_index, BACK_INDEX);
-        assert_eq!(s.tab, 4, "focusing Back keeps the last tab");
-        s.key(Key::Enter);
-        assert_eq!(s.screen, Screen::Ready);
+        s.key(Key::Down);
+        assert_eq!(s.ready_focus, ReadyFocus::Panel);
+        s.key(Key::Right);
+        assert_eq!(s.screen, Screen::Settings);
     }
 
     #[test]
     fn band_change_fixes_generation_and_width_and_marks_dirty() {
         let mut s = state();
         s.open_settings();
-        s.click_tab(1);
-        s.key(Key::Right); // into pane, first row = the adapter table
-        assert_eq!(s.row, row_index(&s, RowId::Adapters));
-        s.key(Key::Down); // Band (5 GHz)
-        assert_eq!(s.row, row_index(&s, RowId::Band));
+        s.row = row_index(&s, RowId::Band); // 5 GHz
         let fx = s.key(Key::Left); // -> 2.4 GHz
         assert_eq!(fx, vec![Effect::Save]);
         let radio = &s.cfg.wifi.radio;
@@ -1552,8 +1540,7 @@ mod tests {
         assert_eq!(radio.width, Width::Mhz40, "80 MHz isn't allowed on 2.4 GHz");
         assert_eq!(radio.channel, None, "channel 36 isn't a 2.4 GHz channel");
         assert!(radio.validate().is_ok());
-        // Leaving settings after a change restarts the engine.
-        s.key(Key::Back);
+        // Closing the panel after a change restarts the engine.
         assert_eq!(s.key(Key::Back), vec![Effect::Restart]);
     }
 
@@ -1562,13 +1549,11 @@ mod tests {
         let mut s = state();
         s.cfg.wifi.radio.band = Band::Ghz2_4;
         fix_radio(&mut s.cfg.wifi.radio);
-        s.tab = 1;
         let gens = &s.rows()[row_index(&s, RowId::Generation)];
         assert!(!gens.options[1].enabled);
         assert_eq!(gens.options[1].reason, "Wi-Fi 5 runs on 5 GHz only");
         s.cfg.wifi.radio.generation = Generation::Wifi4;
         s.screen = Screen::Settings;
-        s.in_rail = false;
         s.row = row_index(&s, RowId::Generation);
         s.key(Key::Right);
         assert_eq!(s.cfg.wifi.radio.generation, Generation::Wifi6, "Wi-Fi 5 is skipped");
@@ -1578,8 +1563,6 @@ mod tests {
     fn channel_stepper_skips_dfs_and_wraps() {
         let mut s = state();
         s.screen = Screen::Settings;
-        s.tab = 1;
-        s.in_rail = false;
         s.row = row_index(&s, RowId::Channel);
         s.cfg.wifi.radio.channel = Some(48);
         s.key(Key::Right);
@@ -1590,26 +1573,40 @@ mod tests {
     }
 
     #[test]
-    fn left_at_first_option_returns_to_rail() {
+    fn left_and_right_stop_at_the_ends() {
         let mut s = state();
         s.open_settings();
-        s.click_tab(2);
-        s.key(Key::Right); // Resolution row, 1080p selected
+        s.row = row_index(&s, RowId::Resolution); // 1080p selected
         s.key(Key::Left); // -> 720p
         assert_eq!(s.cfg.video.max_resolution, Resolution::P720);
-        s.key(Key::Left); // already first -> rail
-        assert!(s.in_rail);
+        assert!(s.key(Key::Left).is_empty(), "already the first");
+        assert_eq!(s.screen, Screen::Settings);
     }
 
     #[test]
     fn name_editing() {
         let mut s = state();
-        s.open_settings();
-        s.key(Key::Right);
-        assert_eq!(s.key(Key::Enter), vec![Effect::EditName]);
-        assert_eq!(s.name_entered("  Bedroom TV  "), vec![Effect::FocusMain, Effect::Save]);
+        assert_eq!(s.start_rename(), vec![Effect::EditName]);
+        assert_eq!(s.name_entered("  Bedroom TV  "), vec![Effect::FocusMain, Effect::Save, Effect::Restart]);
         assert_eq!(s.cfg.receiver.name, "Bedroom TV");
-        assert!(s.dirty);
+        assert!(!s.dirty, "with the panel closed the new name applies at once");
+        s.open_settings();
+        s.start_rename();
+        assert_eq!(s.name_entered("Den"), vec![Effect::FocusMain, Effect::Save]);
+        assert!(s.dirty, "with the panel open it applies when the panel closes");
+    }
+
+    #[test]
+    fn overview_and_ticks() {
+        let mut s = state();
+        assert_eq!(s.overview(), ["5 GHz", "ch auto", "80 MHz", "Wi-Fi 6", "No bars", "1080p", "60 fps", "80 ms"]);
+        assert_eq!(s.hardware_ticks(), [("Checking Wi-Fi…".to_string(), None)]);
+        s.hardware = Some(WifiHardware { ghz5: Some(true), ghz6: Some(false), wifi_direct: Some(true), generation: Some(6) });
+        s.adapters = Some(vec![]);
+        let ticks: Vec<_> = s.hardware_ticks().into_iter().map(|(l, k)| format!("{l}:{k:?}")).collect();
+        assert_eq!(ticks, ["Wi-Fi Direct:Some(true)", "5 GHz:Some(true)", "6 GHz:Some(false)", "Wi-Fi 6:Some(true)", "LAN:Some(false)"]);
+        let tv = UiState::new(Platform::AndroidTv, Config::default(), DeviceInfo::default());
+        assert_eq!(tv.overview().len(), 4, "Android TV has no Wi-Fi Direct settings");
     }
 
     #[test]
@@ -1647,6 +1644,7 @@ mod tests {
         assert!(!s.keyboard_mouse_on(), "Android TV doesn't send input");
         assert!(!s.wifi_direct_works(), "no Win + K or phone instructions yet");
         assert!(s.rows().iter().any(|r| r.label == "Visible in Win + K" && r.value.contains("start-helper.cmd 192.168.1.60")));
+        assert_eq!(s.about_rows()[0].value, "192.168.1.60");
         s.win_k = Some(WinK::DriverReady);
         assert!(s.ready_chips().iter().any(|c| c.contains("driver OK")));
         assert!(s.win_k_card().unwrap().value.contains("driver supports this"));
@@ -1678,7 +1676,6 @@ mod tests {
     #[test]
     fn missing_bands_are_greyed_out() {
         let mut s = state();
-        s.tab = 1;
         let band = |s: &UiState| s.rows().into_iter().find(|r| r.id == RowId::Band).unwrap().options;
         assert!(band(&s).iter().all(|o| o.enabled), "nothing is hidden before the hardware is known");
         s.hardware = Some(WifiHardware { ghz5: Some(false), ghz6: None, wifi_direct: Some(false), generation: None });
@@ -1686,7 +1683,7 @@ mod tests {
         assert!(band(&s)[1].reason.contains("no 5 GHz"));
         let row = row_index(&s, RowId::Band);
         assert!(s.click_option(row, 1).is_empty());
-        let card = s.rows().into_iter().find(|r| r.label == "Wi-Fi capability").unwrap();
+        let card = s.hardware_rows().into_iter().find(|r| r.label == "Wi-Fi capability").unwrap();
         // Adapter, Wi-Fi 4–7, 5 GHz, 6 GHz, Wi-Fi Direct.
         assert_eq!(card.options[1].cells[1..], ["?", "?", "?", "?", "#no", "?", "#no"]);
         assert!(card.value.contains("need Wi-Fi Direct"));
@@ -1701,7 +1698,6 @@ mod tests {
         let radio = s.cfg.wifi.radio.clone();
         assert_eq!((radio.band, radio.channel, radio.generation), (Band::Ghz2_4, None, Generation::Wifi4));
         assert!(radio.validate().is_ok());
-        s.tab = 1;
         let generations = s.rows().into_iter().find(|r| r.id == RowId::Generation).unwrap().options;
         assert_eq!(generations.iter().map(|o| o.enabled).collect::<Vec<_>>(), [true, false, false, false]);
 
@@ -1721,15 +1717,12 @@ mod tests {
     #[test]
     fn adapters_are_listed() {
         let mut s = state();
-        s.tab = 1;
         let table = |s: &UiState| {
-            let row = s.rows().into_iter().find(|r| r.label == "Network adapters").unwrap();
+            let row = s.hardware_rows().into_iter().find(|r| r.label == "Network adapters").unwrap();
             let lines = row.options.into_iter().map(|o| o.cells.join(" | "));
             lines.chain((!row.value.is_empty()).then_some(row.value)).collect::<Vec<_>>()
         };
         assert_eq!(table(&s), ["Checking…"]);
-        s.cfg.ui.adapters_open = true;
-        assert_eq!(s.rows()[0].label, "Network adapters", "hardware comes first");
         let band = row_index(&s, RowId::Band);
         let adapter = |kind, name: &str, interface: &str, connected, mbps| Adapter {
             kind,
@@ -1762,21 +1755,10 @@ mod tests {
                 "LAN | ASIX\nenp4s0 | not connected | — | — | —",
             ]
         );
-        let caps = s.rows().into_iter().find(|r| r.label == "Wi-Fi capability").unwrap();
+        let caps = s.hardware_rows().into_iter().find(|r| r.label == "Wi-Fi capability").unwrap();
         assert_eq!(caps.options[1].cells.join(" | "), "Intel BE200 320MHz | #yes | #yes | #yes | #yes | #yes | #yes | #yes");
 
-        // The table is the first stop on the tab; Enter or a click folds it, and that's saved.
-        let adapters = row_index(&s, RowId::Adapters);
-        s.screen = Screen::Settings;
-        s.in_rail = false;
-        s.row = adapters;
-        assert_eq!(s.key(Key::Enter), vec![Effect::Save]);
-        assert!(!s.cfg.ui.adapters_open);
-        assert_eq!(table(&s), ["Wi-Fi: connected, 2.4 Gbit/s · LAN: connected, 2.5 Gbit/s · 3 adapters"]);
-        assert!(!s.dirty, "folding needs no restart");
-        s.click_row(adapters);
-        assert!(s.rows()[adapters].on);
-        assert!(Config::default().ui.adapters_open == false, "starts folded");
+        assert!(!Config::default().ui.adapters_open, "the hardware bar starts folded");
         assert_eq!(wifi_max_mbps(Some(7), "MEDIATEK MT7925 802.11be 160MHz 2x2"), Some(2883));
         s.adapters = Some(vec![]);
         s.hardware = None;
@@ -1802,6 +1784,7 @@ mod tests {
         assert_eq!(tv.text_size(), TextSize::Large, "a TV is read from across the room");
         s.open_settings();
         let row = row_index(&s, RowId::TextSize);
+        assert_eq!(s.rows()[row].kind, RowKind::Slider);
         assert_eq!(s.click_option(row, 0), vec![Effect::Save]);
         assert_eq!(s.cfg.ui.text_size, TextSize::Small);
         assert!(!s.dirty, "no restart for the text size");
@@ -1809,9 +1792,9 @@ mod tests {
     }
 
     #[test]
-    fn android_has_no_fullscreen_row() {
-        let s = UiState::new(Platform::AndroidTv, Config::default(), DeviceInfo::default());
-        assert!(s.rows().iter().all(|r| r.id != RowId::Fullscreen));
+    fn full_screen_is_a_button_not_a_row() {
+        let s = state();
+        assert!(s.rows().iter().all(|r| r.id != RowId::Fullscreen && r.id != RowId::Name));
     }
 
     #[test]
@@ -1822,12 +1805,11 @@ mod tests {
             DeviceInfo { address: Some("192.168.1.70".into()), link: Some("Wi-Fi".into()), ..Default::default() },
         );
         assert_eq!(s.ready_chips()[0], "Win + K: starting…");
-        assert!(s.rows().iter().any(|r| r.id == RowId::Fullscreen));
+        assert!(s.rows().iter().any(|r| r.id == RowId::OwnReceiver));
         s.win_k = Some(WinK::Failed("Wi-Fi is switched off".into()));
         assert_eq!(s.ready_chips()[0], "Win + K: not visible");
         let card = s.rows().into_iter().find(|r| r.label == "Visible in Win + K").unwrap();
         assert!(card.value.contains("this PC") && !card.value.contains("helper"));
-        s.tab = 1;
         assert!(s.rows().iter().any(|r| r.value.starts_with("Windows chooses Wi-Fi Direct's band")));
         assert!(!s.rows().iter().any(|r| r.id == RowId::Width), "no choices that do nothing");
     }
@@ -1848,7 +1830,6 @@ mod tests {
         s.phones = Some(Phones::NeedsSetup);
         s.open_settings();
         let row = s.rows().iter().position(|r| r.id == RowId::Phones).expect("phones row on Linux");
-        s.in_rail = false;
         s.row = row;
         assert_eq!(s.key(Key::Enter), vec![Effect::EnablePhoneCasting]);
         assert_eq!(s.phones, Some(Phones::SettingUp));
