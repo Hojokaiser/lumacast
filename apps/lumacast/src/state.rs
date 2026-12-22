@@ -125,6 +125,8 @@ pub enum RowId {
     Phones,
     /// Android: the same, through the discovery helper.
     Helper,
+    /// The network adapter table; Enter or a click folds the Wi-Fi chip's details open.
+    Adapters,
     Static,
 }
 
@@ -137,6 +139,13 @@ pub struct Opt {
     pub reason: String,
     /// Table rows (the adapter table): one text per column.
     pub cells: Vec<String>,
+}
+
+impl Row {
+    /// Rows the keyboard and remote can reach.
+    pub fn focusable(&self) -> bool {
+        self.kind.focusable() || self.id == RowId::Adapters
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -285,6 +294,8 @@ pub struct UiState {
     pub wifi_driver: Option<String>,
     /// Android: LAN interfaces with chip and driver, told by the helper. Chip or driver may be empty.
     pub lan_chips: Vec<(String, String, String)>,
+    /// The Wi-Fi chip's details (generation, bands, Wi-Fi Direct) are folded open.
+    pub wifi_details_open: bool,
     // Settings
     pub tab: usize,
     pub in_rail: bool,
@@ -408,6 +419,7 @@ impl UiState {
             adapters: None,
             wifi_driver: None,
             lan_chips: Vec::new(),
+            wifi_details_open: false,
             tab: 0,
             in_rail: true,
             rail_index: 0,
@@ -565,7 +577,7 @@ impl UiState {
     }
 
     fn focusable_rows(&self) -> Vec<usize> {
-        self.rows().iter().enumerate().filter(|(_, r)| r.kind.focusable()).map(|(i, _)| i).collect()
+        self.rows().iter().enumerate().filter(|(_, r)| r.focusable()).map(|(i, _)| i).collect()
     }
 
     fn settings_key(&mut self, key: Key) -> Vec<Effect> {
@@ -666,6 +678,10 @@ impl UiState {
                 }
             }
             Key::Enter => match row.kind {
+                RowKind::Devices if row.id == RowId::Adapters => {
+                    self.wifi_details_open = !self.wifi_details_open;
+                    vec![]
+                }
                 RowKind::Toggle => self.toggle_row(row.id),
                 RowKind::Text => {
                     self.editing_name = true;
@@ -712,7 +728,7 @@ impl UiState {
     pub fn click_row(&mut self, index: usize) -> Vec<Effect> {
         let rows = self.rows();
         let Some(row) = rows.get(index) else { return vec![] };
-        if !row.kind.focusable() {
+        if !row.focusable() {
             return vec![];
         }
         self.in_rail = false;
@@ -731,6 +747,12 @@ impl UiState {
         let rows = self.rows();
         let Some(row) = rows.get(index) else { return vec![] };
         if row.options.get(option).map_or(true, |o| !o.enabled) {
+            return vec![];
+        }
+        if row.id == RowId::Adapters {
+            self.in_rail = false;
+            self.row = index;
+            self.wifi_details_open = !self.wifi_details_open;
             return vec![];
         }
         self.in_rail = false;
@@ -1290,8 +1312,16 @@ impl UiState {
                 Some(false) => "no",
                 None => "unknown",
             };
-            let newest = hw.generation.map(|g| format!("Wi-Fi: up to Wi-Fi {g} · ")).unwrap_or_default();
-            lines.push(format!("{newest}5 GHz: {} · 6 GHz: {} · Wi-Fi Direct: {}", word(hw.ghz5), word(hw.ghz6), word(hw.wifi_direct)));
+            let newest = hw.generation.map(|g| format!("Up to Wi-Fi {g} · ")).unwrap_or_default();
+            let details = format!("{newest}5 GHz: {} · 6 GHz: {} · Wi-Fi Direct: {}", word(hw.ghz5), word(hw.ghz6), word(hw.wifi_direct));
+            // The details belong to the chip LunaCast uses, the first Wi-Fi row.
+            match rows.first_mut() {
+                Some(chip) if !wifi.is_empty() => {
+                    chip.reason = details;
+                    chip.enabled = true;
+                }
+                _ => lines.push(details),
+            }
             if hw.wifi_direct == Some(false) {
                 lines.push("Phones and Win + K need Wi-Fi Direct to find this device.".into());
             }
@@ -1301,7 +1331,7 @@ impl UiState {
             let header = Opt { cells: ADAPTER_COLUMNS.iter().map(|c| c.to_string()).collect(), ..Opt::default() };
             rows.insert(0, header);
         }
-        Row::new(RowId::Static, RowKind::Devices, "Network adapters").options(rows).value(lines.join("\n"))
+        Row::new(RowId::Adapters, RowKind::Devices, "Network adapters").options(rows).value(lines.join("\n")).on(self.wifi_details_open)
     }
 
     /// Linux: what phone casting needs, when it isn't simply working.
@@ -1359,7 +1389,8 @@ fn device(adapter: &Adapter, driver: Option<&str>, wifi_max: Option<u64>) -> Opt
     let driver = adapter.driver.as_deref().or(driver).map_or_else(dash, str::to_string);
     Opt {
         label: adapter.name.clone(),
-        enabled: true,
+        // Only a row with details to fold open reacts to clicks.
+        enabled: false,
         selected: adapter.connected,
         reason: String::new(),
         cells: vec![kind.into(), name, status, now, max, driver],
@@ -1431,7 +1462,9 @@ mod tests {
         let mut s = state();
         s.open_settings();
         s.click_tab(1);
-        s.key(Key::Right); // into pane, first row = Band (5 GHz)
+        s.key(Key::Right); // into pane, first row = the adapter table
+        assert_eq!(s.row, row_index(&s, RowId::Adapters));
+        s.key(Key::Down); // Band (5 GHz)
         assert_eq!(s.row, row_index(&s, RowId::Band));
         let fx = s.key(Key::Left); // -> 2.4 GHz
         assert_eq!(fx, vec![Effect::Save]);
@@ -1569,7 +1602,7 @@ mod tests {
         let row = row_index(&s, RowId::Band);
         assert!(s.click_option(row, 1).is_empty());
         let card = s.rows().into_iter().find(|r| r.label == "Network adapters").unwrap();
-        assert!(card.value.contains("5 GHz: no · 6 GHz: unknown · Wi-Fi Direct: no"));
+        assert!(card.value.contains("5 GHz: no · 6 GHz: unknown · Wi-Fi Direct: no"), "no Wi-Fi row yet, so the details show below");
     }
 
     #[test]
@@ -1604,7 +1637,7 @@ mod tests {
         s.tab = 1;
         let table = |s: &UiState| {
             let row = s.rows().into_iter().find(|r| r.label == "Network adapters").unwrap();
-            let lines = row.options.into_iter().map(|o| o.cells.join(" | "));
+            let lines = row.options.into_iter().map(|o| if o.reason.is_empty() { o.cells.join(" | ") } else { format!("{} [{}]", o.cells.join(" | "), o.reason) });
             lines.chain((!row.value.is_empty()).then_some(row.value)).collect::<Vec<_>>()
         };
         assert_eq!(table(&s), ["Checking…"]);
@@ -1636,12 +1669,23 @@ mod tests {
             table(&s),
             [
                 "Type | Name | Status | Speed now | Max speed | Driver",
-                "Wi-Fi | Intel BE200 320MHz\nwlan0 | connected | 2.4 Gbit/s | ≈ 5.7 Gbit/s | iwlwifi",
+                "Wi-Fi | Intel BE200 320MHz\nwlan0 | connected | 2.4 Gbit/s | ≈ 5.7 Gbit/s | iwlwifi [Up to Wi-Fi 7 · 5 GHz: yes · 6 GHz: yes · Wi-Fi Direct: yes]",
                 "LAN | Intel I225-V\nenp3s0 | connected\n192.168.1.20 | 2.5 Gbit/s | 2.5 Gbit/s | igc",
                 "LAN | ASIX\nenp4s0 | not connected | — | — | —",
-                "Wi-Fi: up to Wi-Fi 7 · 5 GHz: yes · 6 GHz: yes · Wi-Fi Direct: yes",
             ]
         );
+        // The table is the first stop on the tab; Enter or a click on the Wi-Fi row folds the details.
+        let adapters = row_index(&s, RowId::Adapters);
+        assert!(!s.rows()[adapters].on, "starts folded");
+        s.screen = Screen::Settings;
+        s.in_rail = false;
+        s.row = adapters;
+        s.key(Key::Enter);
+        assert!(s.rows()[adapters].on);
+        assert!(s.click_option(adapters, 0).is_empty(), "the column titles don't react");
+        assert!(s.rows()[adapters].on);
+        s.click_option(adapters, 1);
+        assert!(!s.rows()[adapters].on);
         assert_eq!(wifi_max_mbps(Some(7), "MEDIATEK MT7925 802.11be 160MHz 2x2"), Some(2883));
         s.adapters = Some(vec![]);
         s.hardware = None;

@@ -528,14 +528,16 @@ component SettingRowView inherits VerticalLayout {
     callback name-accepted(string);
 
     // Network adapters as a table: the first row holds the column titles, every other row is
-    // one adapter, with a dot that is green while connected.
+    // one adapter, with a dot that is green while connected. A row with details (the Wi-Fi
+    // chip's bands and Wi-Fi Direct) has an arrow and folds them open below it on Enter or a
+    // click; item.on says they're open.
     if root.item.kind == "devices": Rectangle {
         border-radius: 1.2rem;
         background: Theme.panel;
-        border-width: 1px;
-        border-color: Theme.line;
+        border-width: root.item.focused ? 0.25rem : 1px;
+        border-color: root.item.focused ? Theme.accent : Theme.line;
         // Type, Name, Status, Speed now, Max speed, Driver.
-        property <[length]> column-widths: [5rem, 20rem, 11rem, 8.5rem, 9rem, 9rem];
+        property <[length]> column-widths: [5rem, 18rem, 10rem, 8rem, 8.5rem, 8rem];
         VerticalLayout {
             padding: 1.1rem;
             padding-left: 1.6rem;
@@ -547,26 +549,60 @@ component SettingRowView inherits VerticalLayout {
                 font-size: 1.25rem;
                 font-weight: 700;
             }
-            for device[row] in root.item.options: HorizontalLayout {
-                spacing: 1rem;
+            for device[row] in root.item.options: Rectangle {
                 VerticalLayout {
-                    alignment: start;
-                    padding-top: 0.4rem;
-                    Rectangle {
-                        width: 0.7rem;
-                        height: 0.7rem;
-                        border-radius: self.width / 2;
-                        background: row == 0 ? transparent : device.selected ? Theme.ok : Theme.disabled-fg;
+                    spacing: 0.3rem;
+                    HorizontalLayout {
+                        spacing: 1rem;
+                        VerticalLayout {
+                            alignment: start;
+                            padding-top: 0.4rem;
+                            Rectangle {
+                                width: 0.7rem;
+                                height: 0.7rem;
+                                border-radius: self.width / 2;
+                                background: row == 0 ? transparent : device.selected ? Theme.ok : Theme.disabled-fg;
+                            }
+                        }
+                        // Fold arrow: right when closed, down when open.
+                        VerticalLayout {
+                            alignment: start;
+                            padding-top: 0.35rem;
+                            Path {
+                                width: 0.8rem;
+                                height: 0.8rem;
+                                viewbox-width: 10;
+                                viewbox-height: 10;
+                                commands: root.item.on ? "M 0 2 L 10 2 L 5 9 Z" : "M 2 0 L 9 5 L 2 10 Z";
+                                fill: device.reason == "" ? transparent : root.item.focused ? Theme.accent : Theme.fg;
+                            }
+                        }
+                        for cell[column] in device.cells: Text {
+                            width: column-widths[column];
+                            horizontal-stretch: column == 1 ? 1 : 0;
+                            text: cell;
+                            color: row == 0 ? Theme.muted : column == 1 ? Theme.fg : Theme.muted;
+                            font-size: row == 0 ? 1rem : 1.1rem;
+                            font-weight: row == 0 ? 700 : 400;
+                            wrap: word-wrap;
+                        }
+                    }
+                    if root.item.on && device.reason != "": HorizontalLayout {
+                        padding-left: 3.5rem;
+                        Text {
+                            text: device.reason;
+                            color: Theme.muted;
+                            font-size: 1.05rem;
+                            wrap: word-wrap;
+                        }
                     }
                 }
-                for cell[column] in device.cells: Text {
-                    width: column-widths[column];
-                    horizontal-stretch: column == 1 ? 1 : 0;
-                    text: cell;
-                    color: row == 0 ? Theme.muted : column == 1 ? Theme.fg : Theme.muted;
-                    font-size: row == 0 ? 1rem : 1.1rem;
-                    font-weight: row == 0 ? 700 : 400;
-                    wrap: word-wrap;
+                TouchArea {
+                    enabled: device.enabled;
+                    mouse-cursor: device.enabled ? MouseCursor.pointer : MouseCursor.default;
+                    clicked => {
+                        root.option-clicked(row);
+                    }
                 }
             }
             if root.item.value != "": Text {

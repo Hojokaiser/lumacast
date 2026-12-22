@@ -529,8 +529,8 @@ impl Controller {
         w.set_pane_title(title.into());
         w.set_pane_subtitle(subtitle.into());
         let all = s.rows();
-        let first = all.iter().position(|r| r.kind.focusable());
-        let last = all.iter().rposition(|r| r.kind.focusable());
+        let first = all.iter().position(|r| r.focusable());
+        let last = all.iter().rposition(|r| r.focusable());
         let rows = all
             .into_iter()
             .enumerate()
@@ -685,6 +685,13 @@ mod tour {
                 c.render();
             })),
             ("4e-settings-many-adapters-end", Box::new(|c| (0..12).for_each(|_| c.key("down")))),
+            ("4f-settings-wifi-details-open", Box::new(|c| {
+                c.apply(|s| {
+                    s.click_tab(1);
+                    let table = s.rows().iter().position(|r| r.id == crate::state::RowId::Adapters).unwrap_or(0);
+                    s.click_option(table, 1)
+                })
+            })),
             ("5-settings-picture", Box::new(|c| {
                 c.apply(|s| s.click_tab(2));
                 c.key("right");
