@@ -40,7 +40,7 @@ Protected video (HDCP, used by many streaming services) is not supported and sho
 - Up to 1080p60 H.264 video with LPCM or AAC-LC sound
 - Choose the name that other devices see
 - Shows your Wi-Fi and LAN hardware, and only offers the Wi-Fi settings it supports
-- Works with a keyboard, a mouse or a TV remote
+- Works with a keyboard, a mouse or a TV remote (controlling the casting PC from them isn't built yet)
 
 ## Install
 

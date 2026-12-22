@@ -521,6 +521,14 @@ impl Controller {
         w.set_cast_focus(s.cast_button as i32);
         w.set_cast_stats(s.cast_stats.as_str().into());
         w.set_uibc_on(s.cfg.input.uibc);
+        // Text grows with the window, as a share of its size, up to a cap in pixels.
+        let (share, cap) = match s.text_size() {
+            lumacast_receiver::config::TextSize::Small => (0.75, 13.0),
+            lumacast_receiver::config::TextSize::Large => (1.0, 40.0),
+            _ => (0.85, 16.0),
+        };
+        w.set_text_share(share);
+        w.set_text_cap(cap);
 
         // Settings
         w.set_tab(s.tab as i32);

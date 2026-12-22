@@ -3,7 +3,7 @@
 //! Slint only draws what this module describes, so the logic is shared by the
 //! Linux app and the Android TV app and can be tested without a display.
 
-use lumacast_receiver::config::{AdvertiseMode, Picture, Resolution};
+use lumacast_receiver::config::{AdvertiseMode, Picture, Resolution, TextSize};
 use lumacast_receiver::{Config, Status};
 use wfd_core::AudioCodec;
 use wifi_config::{Band, Generation, RadioError, RadioSettings, Width};
@@ -110,6 +110,7 @@ impl RowKind {
 pub enum RowId {
     Name,
     Fullscreen,
+    TextSize,
     Band,
     Channel,
     Generation,
@@ -316,6 +317,7 @@ const MODES: [AdvertiseMode; 2] = [AdvertiseMode::Listen, AdvertiseMode::Group];
 const RESOLUTIONS: [Resolution; 2] = [Resolution::P720, Resolution::P1080];
 const FPS: [u8; 2] = [30, 60];
 const PICTURES: [Picture; 3] = [Picture::Whole, Picture::Trim, Picture::Fill];
+const TEXT_SIZES: [TextSize; 3] = [TextSize::Small, TextSize::Medium, TextSize::Large];
 
 fn band_label(b: Band) -> &'static str {
     match b {
@@ -708,12 +710,25 @@ impl UiState {
     }
 
     fn changed(&mut self) -> Vec<Effect> {
-        self.dirty = true;
+        let id = self.rows().get(self.row).map(|r| r.id).unwrap_or(RowId::Static);
+        // The text size shows at once and needs no restart.
+        if id != RowId::TextSize {
+            self.dirty = true;
+        }
         let mut fx = vec![Effect::Save];
-        if let RowId::Fullscreen = self.rows().get(self.row).map(|r| r.id).unwrap_or(RowId::Static) {
+        if id == RowId::Fullscreen {
             fx.push(Effect::SetFullscreen(self.cfg.ui.fullscreen));
         }
         fx
+    }
+
+    /// The text size in use: Auto is medium on a PC and large on a TV, read from across the room.
+    pub fn text_size(&self) -> TextSize {
+        match (self.cfg.ui.text_size, self.platform) {
+            (TextSize::Auto, Platform::AndroidTv) => TextSize::Large,
+            (TextSize::Auto, _) => TextSize::Medium,
+            (size, _) => size,
+        }
     }
 
     // ------------------------------------------------------------ clicks
@@ -847,6 +862,13 @@ impl UiState {
                 }
                 None => false,
             },
+            RowId::TextSize => match cycle(&TEXT_SIZES, self.text_size(), dir, |_| true) {
+                Some(t) => {
+                    self.cfg.ui.text_size = t;
+                    true
+                }
+                None => false,
+            },
             RowId::Picture => match cycle(&PICTURES, self.cfg.video.picture, dir, |_| true) {
                 Some(p) => {
                     self.cfg.video.picture = p;
@@ -886,6 +908,7 @@ impl UiState {
             RowId::Mode => self.cfg.wifi.advertise_mode = MODES[option.min(1)],
             RowId::Resolution => self.cfg.video.max_resolution = RESOLUTIONS[option.min(1)],
             RowId::Picture => self.cfg.video.picture = PICTURES[option.min(2)],
+            RowId::TextSize => self.cfg.ui.text_size = TEXT_SIZES[option.min(2)],
             RowId::Fps => self.cfg.video.max_fps = FPS[option.min(1)],
             _ => {}
         }
@@ -977,6 +1000,13 @@ impl UiState {
                         Row::new(RowId::Fullscreen, RowKind::Toggle, "Full screen").hint("Like a TV").on(cfg.ui.fullscreen),
                     );
                 }
+                let size = self.text_size();
+                rows.push(Row::new(RowId::TextSize, RowKind::Choice, "Text size").hint("Shows at once").options(
+                    [("Small", TextSize::Small), ("Medium", TextSize::Medium), ("Large", TextSize::Large)]
+                        .iter()
+                        .map(|(label, t)| opt(label, *t == size, None))
+                        .collect(),
+                ));
                 if self.platform == Platform::Windows {
                     rows.push(
                         Row::new(RowId::OwnReceiver, RowKind::Toggle, "LunaCast's own receiver")
@@ -1128,9 +1158,9 @@ impl UiState {
                 .collect()
             }
             3 => vec![
-                Row::new(RowId::Uibc, RowKind::Toggle, "Allow control").hint("The PC asks first").on(cfg.input.uibc),
-                Row::new(RowId::Static, RowKind::Card, "How it works").value(format!(
-                    "Keyboards and mice connected to this {} control the PC while it casts. Changes apply from the next connection.",
+                Row::new(RowId::Uibc, RowKind::Toggle, "Allow control").hint("Not available yet").on(cfg.input.uibc),
+                Row::new(RowId::Static, RowKind::Card, "Not available yet").value(format!(
+                    "Controlling the casting PC with the keyboard and mouse of this {} isn't built yet. LunaCast tells the PC it can, and opens the connection for it, but doesn't send your keys or mouse moves. The keyboard and mouse still control LunaCast itself.",
                     self.device_word()
                 )),
             ],
@@ -1732,6 +1762,20 @@ mod tests {
             &table(&s)[1..3],
             ["LAN | Ethernet\neth0 | connected | — | — | stmmaceth", "LAN | Realtek USB 10/100/1000 LAN\neth1 | not connected | — | — | r8152"]
         );
+    }
+
+    #[test]
+    fn text_size_shows_at_once_without_restart() {
+        let mut s = state();
+        assert_eq!(s.text_size(), TextSize::Medium, "a PC starts at medium");
+        let tv = UiState::new(Platform::AndroidTv, Config::default(), DeviceInfo::default());
+        assert_eq!(tv.text_size(), TextSize::Large, "a TV is read from across the room");
+        s.open_settings();
+        let row = row_index(&s, RowId::TextSize);
+        assert_eq!(s.click_option(row, 0), vec![Effect::Save]);
+        assert_eq!(s.cfg.ui.text_size, TextSize::Small);
+        assert!(!s.dirty, "no restart for the text size");
+        assert_eq!(s.close_settings(), vec![]);
     }
 
     #[test]

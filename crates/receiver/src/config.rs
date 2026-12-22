@@ -33,11 +33,23 @@ pub struct Ui {
     pub fit_window: bool,
     /// Settings → Wi-Fi & LAN: the network adapter table is folded open.
     pub adapters_open: bool,
+    /// How large the app's text is. Auto: medium on a PC, large on a TV.
+    pub text_size: TextSize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TextSize {
+    #[default]
+    Auto,
+    Small,
+    Medium,
+    Large,
 }
 
 impl Default for Ui {
     fn default() -> Self {
-        Self { fullscreen: false, start_on_boot: true, phones_asked: false, fit_window: true, adapters_open: false }
+        Self { fullscreen: false, start_on_boot: true, phones_asked: false, fit_window: true, adapters_open: false, text_size: TextSize::Auto }
     }
 }
 

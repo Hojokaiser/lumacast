@@ -22,7 +22,11 @@ export component AppWindow inherits Window {
     min-height: root.screen == 2 ? 160px : 360px;
     background: Theme.bg;
     default-font-family: "Inter";
-    default-font-size: min(self.width / 100, self.height / 56.25);
+    // Text size (Settings → Receiver): a share of the window's size, up to a cap in pixels,
+    // so a large screen doesn't make the text huge. Everything is sized in rem, so it all follows.
+    in property <float> text-share: 0.85;
+    in property <float> text-cap: 16;
+    default-font-size: min(min(self.width / 100, self.height / 56.25) * root.text-share, root.text-cap * 1px);
 
     // 0 ready, 1 connecting, 2 casting, 3 settings
     in property <int> screen;
