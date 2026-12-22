@@ -10,6 +10,8 @@ mod app;
 mod self_adb;
 pub mod state;
 mod trim;
+#[cfg(not(target_os = "android"))]
+pub mod logging;
 #[cfg(target_os = "linux")]
 pub mod commands;
 #[cfg(any(target_os = "linux", windows))]
@@ -24,7 +26,8 @@ pub use app::run;
 /// Desktop entry point (Linux and Windows).
 #[cfg(not(target_os = "android"))]
 pub fn run_desktop() -> anyhow::Result<()> {
-    init_logging();
+    let config_path = lumacast_receiver::config::default_path();
+    logging::init(lumacast_receiver::config::load(&config_path).is_ok_and(|c| c.ui.log));
     #[cfg(target_os = "linux")]
     {
         let args: Vec<String> = std::env::args().skip(1).collect();
@@ -32,7 +35,6 @@ pub fn run_desktop() -> anyhow::Result<()> {
             return result;
         }
     }
-    let config_path = lumacast_receiver::config::default_path();
     #[cfg(target_os = "linux")]
     let (platform, media) = {
         app::follow_phone_state();
@@ -55,49 +57,6 @@ pub fn run_desktop() -> anyhow::Result<()> {
     let (platform, media): (_, std::sync::Arc<dyn lumacast_receiver::MediaBackend>) =
         (state::Platform::Linux, std::sync::Arc::new(lumacast_receiver::GstLaunch));
     run(platform, config_path, media)
-}
-
-#[cfg(not(target_os = "android"))]
-fn init_logging() {
-    use tracing_subscriber::EnvFilter;
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
-    // Windows: the release build has no console, so log to a file as well.
-    #[cfg(windows)]
-    if let Some(file) = windows_log_file() {
-        let _ = tracing_subscriber::fmt().with_env_filter(filter).with_ansi(false).with_writer(std::sync::Mutex::new(file)).try_init();
-        return;
-    }
-    // Linux: also keep a log file, so a failed cast can be looked at afterwards.
-    #[cfg(target_os = "linux")]
-    if let Some(file) = linux_log_file() {
-        use tracing_subscriber::fmt::writer::MakeWriterExt;
-        let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info,lumacast_receiver=debug"));
-        let writer = std::io::stderr.and(std::sync::Mutex::new(file));
-        let _ = tracing_subscriber::fmt().with_env_filter(filter).with_ansi(false).with_writer(writer).try_init();
-        return;
-    }
-    let _ = tracing_subscriber::fmt().with_env_filter(filter).try_init();
-}
-
-/// `$XDG_CACHE_HOME/lumacast/lumacast.log` (Flatpak: `~/.var/app/io.github.lumacast.Lumacast/cache/`),
-/// started fresh each run.
-#[cfg(target_os = "linux")]
-fn linux_log_file() -> Option<std::fs::File> {
-    let base = match std::env::var_os("XDG_CACHE_HOME") {
-        Some(dir) => std::path::PathBuf::from(dir),
-        None => std::path::PathBuf::from(std::env::var_os("HOME")?).join(".cache"),
-    };
-    let dir = base.join("lumacast");
-    std::fs::create_dir_all(&dir).ok()?;
-    std::fs::File::create(dir.join("lumacast.log")).ok()
-}
-
-/// `%LOCALAPPDATA%\Lumacast\lumacast.log`, started fresh each run.
-#[cfg(windows)]
-fn windows_log_file() -> Option<std::fs::File> {
-    let dir = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Lumacast");
-    std::fs::create_dir_all(&dir).ok()?;
-    std::fs::File::create(dir.join("lumacast.log")).ok()
 }
 
 #[cfg(target_os = "android")]

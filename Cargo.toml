@@ -10,6 +10,8 @@ members = [
     "apps/lumacastd",
     "apps/lumacast",
 ]
+# Patched Slint core: used through [patch.crates-io], not part of this workspace.
+exclude = ["third_party"]
 
 [workspace.package]
 version = "0.1.3"
@@ -32,10 +34,14 @@ toml = "0.8"
 clap = { version = "4", features = ["derive"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "process", "sync", "signal", "time"] }
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
 mdns-sd = "0.11"
 uuid = { version = "1", features = ["v5"] }
 gethostname = "0.5"
+
+# Slint's core without the built-in word-splitting dictionaries (see third_party/README.md).
+[patch.crates-io]
+i-slint-core = { path = "third_party/i-slint-core" }
 
 [profile.release]
 # Small files: video decoding happens in Cisco's OpenH264, not in Rust.
@@ -43,6 +49,8 @@ opt-level = "z"
 lto = "fat"
 codegen-units = 1
 strip = true
+# A crash closes the whole app: no half-working parts left running.
+panic = "abort"
 
 # The one hot loop in Rust (colour conversion of every frame) is built for speed.
 [profile.release.package.lumacast-pixels]

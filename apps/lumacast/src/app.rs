@@ -416,6 +416,8 @@ impl Controller {
             match effect {
                 Effect::Save => {
                     let cfg = self.state.borrow().cfg.clone();
+                    #[cfg(not(target_os = "android"))]
+                    crate::logging::set(cfg.ui.log);
                     if let Err(e) = cfg.save(&self.config_path) {
                         warn!(error = format!("{e:#}"), "couldn't save settings");
                     }

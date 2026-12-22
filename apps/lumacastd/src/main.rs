@@ -7,7 +7,6 @@ use anyhow::Result;
 use clap::{Parser, Subcommand};
 use lumacast_receiver::{config, Engine, GstLaunch, Status};
 use tracing::info;
-use tracing_subscriber::EnvFilter;
 
 #[derive(Parser)]
 #[command(name = "lumacastd", version, about = "LumaCast Miracast receiver (headless)")]
@@ -35,9 +34,7 @@ enum Cmd {
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))
-        .init();
+    tracing_subscriber::fmt().with_max_level(tracing::Level::INFO).init();
     let cli = Cli::parse();
     let config_path = cli.config.clone().unwrap_or_else(config::default_path);
 

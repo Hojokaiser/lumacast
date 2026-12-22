@@ -16,9 +16,10 @@ name and its network address on your local network and over Wi-Fi Direct.
 from ciscobinary.openh264.org on its first start (the Flatpak gets it while installing). Like any download,
 this shows Cisco your network address. Nothing else is sent, and LumaCast makes no other internet connections.
 
-**What stays on your device.** LumaCast saves its settings and a log file for troubleshooting. The log
-starts fresh each time the app starts, and can contain the names and network addresses of devices that cast to you.
-It is never sent anywhere. Uninstalling the app and its data removes both.
+**What stays on your device.** LumaCast saves its settings. It writes a log file for troubleshooting only
+if you switch on **Log file** in the settings (it's off unless you do). The log starts fresh each time the app
+starts, and can contain the names and network addresses of devices that cast to you. It is never sent anywhere.
+Uninstalling the app and its data removes both.
 
 **Permissions.** LumaCast uses network access and Wi-Fi information to receive casts. On Android, the
 notification permission is used to enter the pairing code for the optional helper, and the optional helper uses

@@ -25,7 +25,9 @@ tracing.workspace = true
 png = { version = "0.17", optional = true }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
-slint = "1.19"
+# Only what LumaCast uses: no system tray, no screen-reader bridge. OpenGL drawing with the
+# software renderer as fallback.
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-femtovg", "renderer-software"] }
 tracing-subscriber.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]

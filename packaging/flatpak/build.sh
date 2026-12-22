@@ -48,7 +48,7 @@ cat <<EOF
 Installed $APP.
 Run:     flatpak run $APP
 Config:  ~/.var/app/$APP/config/lumacast/lumacast.toml  (created on first run)
-Logs:    RUST_LOG=debug flatpak run $APP
+Logs:    switch on Settings → Display → Log file; then ~/.var/app/$APP/cache/lumacast/lumacast.log
 
 For Wi-Fi discovery, wpa_supplicant must run with -u (D-Bus) and your user
 must be allowed to talk to it. See ../dbus/README.md.

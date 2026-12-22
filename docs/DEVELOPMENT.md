@@ -109,7 +109,7 @@ Windows ships as an MSIX package through the Microsoft Store, which signs it.
 - **Firewall:** the manifest opens TCP 7250, UDP 1028 and UDP 5353 for `lumacast.exe` on private and
   domain networks. If Windows calls your network Public, switch it to Private. A changed `rtp_port`
   is not covered by the rule.
-- **Config:** `%APPDATA%\Lumacast\lumacast.toml`. **Log:** `%LOCALAPPDATA%\Lumacast\lumacast.log`.
+- **Config:** `%APPDATA%\Lumacast\lumacast.toml`. **Log:** `%LOCALAPPDATA%\Lumacast\lumacast.log`, written only while Settings → Display → **Log file** is on (off by default).
   Windows keeps both inside the package's own data folder and removes them on uninstall.
 - **Win + K on other PCs: not possible.** Tested on Windows 11 with `examples/p2p_probe.rs`: Windows aborts any app's
   Wi-Fi Direct advertisement that carries the Wi-Fi Display or WSC IE (it keeps those for its own receiver).

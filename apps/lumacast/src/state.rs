@@ -138,6 +138,8 @@ pub enum RowId {
     /// Linux and Windows: the window takes the picture's shape while casting.
     FitWindow,
     OwnReceiver,
+    /// Linux and Windows: the log file for bug reports.
+    Log,
     Fps,
     Latency,
     Audio,
@@ -970,6 +972,7 @@ impl UiState {
             RowId::Fullscreen => self.cfg.ui.fullscreen = !self.cfg.ui.fullscreen,
             RowId::FitWindow => self.cfg.ui.fit_window = !self.cfg.ui.fit_window,
             RowId::OwnReceiver => self.cfg.receiver.windows_own = !self.cfg.receiver.windows_own,
+            RowId::Log => self.cfg.ui.log = !self.cfg.ui.log,
             _ => {}
         }
     }
@@ -1102,6 +1105,11 @@ impl UiState {
                     .collect(),
             ),
         ]);
+        #[cfg(not(target_os = "android"))]
+        if self.platform != Platform::AndroidTv {
+            let hint = if cfg.ui.log { crate::logging::path_label() } else { "For bug reports".into() };
+            rows.push(Row::new(RowId::Log, RowKind::Toggle, "Log file").hint(hint).on(cfg.ui.log));
+        }
         rows
     }
 

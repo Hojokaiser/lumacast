@@ -35,6 +35,8 @@ pub struct Ui {
     pub adapters_open: bool,
     /// How large the app's text is. Auto: medium on a PC, large on a TV.
     pub text_size: TextSize,
+    /// Linux and Windows: write a log file for bug reports. Off by default.
+    pub log: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -49,7 +51,7 @@ pub enum TextSize {
 
 impl Default for Ui {
     fn default() -> Self {
-        Self { fullscreen: false, start_on_boot: true, phones_asked: false, fit_window: true, adapters_open: false, text_size: TextSize::Auto }
+        Self { fullscreen: false, start_on_boot: true, phones_asked: false, fit_window: true, adapters_open: false, text_size: TextSize::Auto, log: false }
     }
 }
 

@@ -10,7 +10,8 @@ the setting off brings everything back the way it was.
    and double-click it. (More info > Run anyway, if Windows warns.)
 2. Allow LumaCast on private networks if the firewall asks.
 3. Open the settings panel (the tab on the right edge), and under Network
-   switch on "LumaCast's own receiver". Close the panel with the same tab.
+   switch on "LumaCast's own receiver". At the bottom, under Display,
+   also switch on "Log file". Close the panel with the same tab.
    LumaCast restarts its receiver.
    Wait about 10 seconds. It downloads Cisco's video decoder once.
 4. On the A24: swipe down twice, tap Smart View, and look for this PC.
