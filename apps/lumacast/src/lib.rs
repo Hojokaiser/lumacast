@@ -8,6 +8,8 @@ mod app;
 #[cfg(any(target_os = "android", test))]
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 mod self_adb;
+#[cfg(target_os = "linux")]
+mod sister;
 pub mod state;
 mod trim;
 #[cfg(not(target_os = "android"))]

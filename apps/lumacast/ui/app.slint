@@ -38,6 +38,7 @@ export component AppWindow inherits Window {
     in property <string> corner-text;
     in property <string> error-text;
     in property <bool> windows-finds-it: true;
+    in property <bool> has-sister;
     in property <bool> keyboard-mouse-on;
 
     in property <string> source-name;
@@ -76,6 +77,7 @@ export component AppWindow inherits Window {
     callback close-settings();
     callback rename();
     callback toggle-hardware();
+    callback open-sister();
     callback show-about(bool);
     callback cancel-clicked();
     callback screen-clicked();
@@ -162,6 +164,7 @@ export component AppWindow inherits Window {
             error: root.error-text;
             chips: root.chips;
             windows-finds-it: root.windows-finds-it;
+            has-sister: root.has-sister;
             editing: root.editing-name;
             remote-focus: root.ready-focus;
             panel-open: root.screen == 3;
@@ -180,6 +183,7 @@ export component AppWindow inherits Window {
             open-panel => { root.open-settings(); }
             close-panel => { root.close-settings(); }
             toggle-hardware => { root.toggle-hardware(); }
+            open-sister => { root.open-sister(); }
             show-about(open) => { root.show-about(open); }
             fullscreen => { root.key("fullscreen"); }
             row-clicked(i) => { root.row-clicked(i); }

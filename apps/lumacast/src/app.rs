@@ -458,6 +458,10 @@ impl Controller {
                 #[cfg(not(target_os = "android"))]
                 Effect::StartHelper => {}
                 Effect::DetectHardware => detect_hardware(),
+                #[cfg(target_os = "linux")]
+                Effect::OpenSister => drop(std::thread::spawn(crate::sister::open)),
+                #[cfg(not(target_os = "linux"))]
+                Effect::OpenSister => {}
             }
         }
     }
@@ -516,6 +520,7 @@ impl Controller {
         w.set_error_text(s.last_error.clone().unwrap_or_default().into());
 
         w.set_windows_finds_it(s.wifi_direct_works());
+        w.set_has_sister(s.has_sister());
         w.set_keyboard_mouse_on(s.keyboard_mouse_on());
 
         // Connecting
@@ -565,6 +570,7 @@ impl Controller {
             ReadyFocus::Hardware => 0,
             ReadyFocus::Name => 1,
             ReadyFocus::Panel => 2,
+            ReadyFocus::Sister => 3,
         });
         w.set_sound_on(s.cfg.audio.enabled);
         w.set_hardware_open(s.cfg.ui.adapters_open);
@@ -894,6 +900,7 @@ fn wire(window: &AppWindow, controller: &Rc<Controller>) {
             }
         }
     });
+    window.on_open_sister(on(Box::new(|c| c.apply(|_| vec![Effect::OpenSister]))));
     window.on_open_settings(on(Box::new(|c| c.apply(|s| s.open_settings()))));
     window.on_cancel_clicked(on(Box::new(|c| c.apply(|_| vec![Effect::Disconnect]))));
     window.on_screen_clicked(on(Box::new(|c| c.key("any"))));

@@ -66,6 +66,8 @@ pub enum Effect {
     StartHelper,
     /// Look at the Wi-Fi and LAN adapters again (a cable may have been plugged in).
     DetectHardware,
+    /// Open LumaBeam, the app for iPhone, iPad and Mac.
+    OpenSister,
 }
 
 /// What the remote focuses on the main page while the settings panel is closed.
@@ -77,6 +79,8 @@ pub enum ReadyFocus {
     Name,
     /// The tab that opens the settings panel.
     Panel,
+    /// The line that opens LumaBeam (Linux).
+    Sister,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -552,6 +556,11 @@ impl UiState {
         }
     }
 
+    /// LumaBeam is out for Linux only.
+    pub fn has_sister(&self) -> bool {
+        self.platform == Platform::Linux
+    }
+
     /// The main page with the panel closed: up and down move between the hardware bar, the
     /// name and the panel's tab; Enter uses the focused one, right opens the panel.
     fn ready_key(&mut self, key: Key) -> Vec<Effect> {
@@ -559,7 +568,7 @@ impl UiState {
         match key {
             Key::Up => {
                 self.ready_focus = match self.ready_focus {
-                    Panel => Name,
+                    Panel | Sister => Name,
                     _ => Hardware,
                 };
                 vec![]
@@ -567,6 +576,7 @@ impl UiState {
             Key::Down => {
                 self.ready_focus = match self.ready_focus {
                     Hardware => Name,
+                    Name if self.has_sister() => Sister,
                     _ => Panel,
                 };
                 vec![]
@@ -577,6 +587,7 @@ impl UiState {
                 Hardware => self.toggle_hardware(),
                 Name => self.start_rename(),
                 Panel => self.open_settings(),
+                Sister => vec![Effect::OpenSister],
             },
             _ => vec![],
         }
@@ -1515,6 +1526,9 @@ mod tests {
         assert!(s.cfg.ui.adapters_open);
         assert_eq!(s.key(Key::Back), vec![Effect::Save], "Back folds it again");
         s.key(Key::Down);
+        s.key(Key::Down);
+        assert_eq!(s.ready_focus, ReadyFocus::Sister);
+        assert_eq!(s.key(Key::Enter), vec![Effect::OpenSister]);
         s.key(Key::Down);
         assert_eq!(s.ready_focus, ReadyFocus::Panel);
         s.key(Key::Right);
