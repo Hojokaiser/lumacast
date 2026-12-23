@@ -137,7 +137,6 @@ pub enum RowId {
     Picture,
     /// Linux and Windows: the window takes the picture's shape while casting.
     FitWindow,
-    OwnReceiver,
     /// Linux and Windows: the log file for bug reports.
     Log,
     Fps,
@@ -971,7 +970,6 @@ impl UiState {
             RowId::Uibc => self.cfg.input.uibc = !self.cfg.input.uibc,
             RowId::Fullscreen => self.cfg.ui.fullscreen = !self.cfg.ui.fullscreen,
             RowId::FitWindow => self.cfg.ui.fit_window = !self.cfg.ui.fit_window,
-            RowId::OwnReceiver => self.cfg.receiver.windows_own = !self.cfg.receiver.windows_own,
             RowId::Log => self.cfg.ui.log = !self.cfg.ui.log,
             _ => {}
         }
@@ -990,13 +988,6 @@ impl UiState {
             Row::new(RowId::Audio, RowKind::Quick, "Sound").on(cfg.audio.enabled),
             Row::new(RowId::Static, RowKind::Heading, "Network"),
         ];
-        if self.platform == Platform::Windows {
-            rows.push(
-                Row::new(RowId::OwnReceiver, RowKind::Toggle, "LumaCast's own receiver")
-                    .hint("Experimental. Off: Windows' receiver")
-                    .on(cfg.receiver.windows_own),
-            );
-        }
         if let Some(phones) = &self.phones {
             let hint = match phones {
                 Phones::Ready => "Phones and Windows PCs list this PC",
@@ -1188,14 +1179,9 @@ impl UiState {
                 Row::new(RowId::Static, RowKind::KeyValue, "Cast mode").value("Over your network (MICE), Wi-Fi Direct fallback"),
                 Row::new(RowId::Static, RowKind::KeyValue, "Video").value(match self.platform {
                     Platform::AndroidTv => "H.264 up to 1080p60 (Android's decoder)",
-                    Platform::Windows if cfg_own(self) => "H.264 up to 1080p60, decoded by Cisco's OpenH264",
-                    Platform::Windows => "H.264, decoded by Windows (licensed by Microsoft)",
-                    Platform::Linux => "H.264 up to 1080p60, decoded by Cisco's OpenH264",
+                    Platform::Windows | Platform::Linux => "H.264 up to 1080p60, decoded by Cisco's OpenH264",
                 }),
-                Row::new(RowId::Static, RowKind::KeyValue, "Sound").value(match self.platform {
-                    Platform::Windows if !cfg_own(self) => "Decoded by Windows (licensed by Microsoft)",
-                    _ => "LPCM or AAC-LC, 48 kHz stereo (royalty-free)",
-                }),
+                Row::new(RowId::Static, RowKind::KeyValue, "Sound").value("LPCM or AAC-LC, 48 kHz stereo (royalty-free)"),
                 Row::new(RowId::Static, RowKind::KeyValue, "App").value(match self.platform {
                     Platform::AndroidTv => "Android TV app",
                     Platform::Linux if std::env::var_os("APPIMAGE").is_some() => "Linux (AppImage)",
@@ -1203,13 +1189,12 @@ impl UiState {
                     Platform::Windows => "Windows app",
                 }),
                 ];
-                if self.platform == Platform::Linux || cfg_own(self) {
+                if matches!(self.platform, Platform::Linux | Platform::Windows) {
                     // Required credit for Cisco's binary (packaging/openh264).
                     rows.push(Row::new(RowId::Static, RowKind::Note, "").value("OpenH264 Video Codec provided by Cisco Systems, Inc."));
                 }
                 rows.push(Row::new(RowId::Static, RowKind::Note, "").value(match self.platform {
-                    Platform::Windows if cfg_own(self) => "Own receiver: the method was found by castaway (MIT). Also uses Symphonia (AAC-LC, MPL-2.0), Slint and the Inter font (OFL). Free and open source.",
-                    Platform::Windows => "Uses Windows' own Miracast receiver, Slint and the Inter font (OFL). Free and open source.",
+                    Platform::Windows => "The Windows receiver method was found by castaway (MIT). Also uses Symphonia (AAC-LC, MPL-2.0), Slint and the Inter font (OFL). Free and open source.",
                     _ => "Also uses Symphonia (AAC-LC, MPL-2.0), Slint and the Inter font (OFL). Free and open source.",
                 }));
                 rows
@@ -1813,7 +1798,6 @@ mod tests {
             DeviceInfo { address: Some("192.168.1.70".into()), link: Some("Wi-Fi".into()), ..Default::default() },
         );
         assert_eq!(s.ready_chips()[0], "Win + K: starting…");
-        assert!(s.rows().iter().any(|r| r.id == RowId::OwnReceiver));
         s.win_k = Some(WinK::Failed("Wi-Fi is switched off".into()));
         assert_eq!(s.ready_chips()[0], "Win + K: not visible");
         let card = s.rows().into_iter().find(|r| r.label == "Visible in Win + K").unwrap();
@@ -1848,11 +1832,6 @@ mod tests {
         assert!(!s.cfg.wifi.p2p_advertise);
         assert_eq!(s.phones, Some(Phones::Off));
     }
-}
-
-/// Windows with LumaCast's own receiver switched on (experimental).
-fn cfg_own(state: &UiState) -> bool {
-    state.platform == Platform::Windows && state.cfg.receiver.windows_own
 }
 
 /// The Wi-Fi Direct link as the driver reports it ("5 GHz, 5745 MHz, 20 MHz wide").

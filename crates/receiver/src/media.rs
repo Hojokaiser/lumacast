@@ -17,20 +17,11 @@ use crate::config::Config;
 pub trait MediaBackend: Send + Sync {
     fn start(&self, cfg: &Config, params: &MediaParams) -> Result<Box<dyn MediaSession>>;
 
-    /// Windows: where frames decoded by Windows' own Miracast receiver go.
-    /// `None` means video is not shown.
-    fn frame_output(&self) -> Option<FrameOutput> {
-        None
-    }
-
     /// Whether this backend plays AAC-LC sound (LPCM is always played).
     fn plays_aac(&self) -> bool {
         false
     }
 }
-
-/// Receives decoded frames: width, height and tightly packed RGBA pixels.
-pub type FrameOutput = std::sync::Arc<dyn Fn(u32, u32, Vec<u8>) + Send + Sync>;
 
 /// Playback in progress. Dropping it must stop playback.
 pub trait MediaSession: Send {

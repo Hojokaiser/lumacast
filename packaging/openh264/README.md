@@ -8,8 +8,8 @@ H.264 patent fees for that binary, so LumaCast and its users don't have to.
   `libopenh264.so.7` from ciscobinary.openh264.org while installing.
 - **AppImage:** the first start downloads the same file from Cisco into
   `~/.local/share/lumacast/openh264` and checks its SHA-256 (see `packaging/appimage/AppRun`).
-- **Windows:** with "LumaCast's own receiver" on, LumaCast downloads Cisco's `openh264-2.5.1-win64.dll`
-  into `%LOCALAPPDATA%\Lumacast\openh264` and checks its SHA-256. With Windows' own receiver, Windows decodes.
+- **Windows:** on its first start LumaCast downloads Cisco's `openh264-2.5.1-win64.dll`
+  into `%LOCALAPPDATA%\Lumacast\openh264` and checks its SHA-256.
 
 OpenH264 Video Codec provided by Cisco Systems, Inc.
 

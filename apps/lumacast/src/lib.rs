@@ -2,7 +2,7 @@
 //!
 //! * Linux (and the Flatpak): `run_desktop`, video drawn in the window through GStreamer.
 //! * Android TV: `android_main`, the same UI through Slint's Android backend.
-//! * Windows: `run_desktop`, video decoded by Media Foundation.
+//! * Windows: `run_desktop`, received and decoded by LumaCast itself, as on Linux.
 
 mod app;
 #[cfg(any(target_os = "android", test))]
@@ -43,14 +43,12 @@ pub fn run_desktop() -> anyhow::Result<()> {
     #[cfg(windows)]
     let (platform, media) = {
         app::follow_p2p_state();
-        // LumaCast's own receiver decodes with Cisco's OpenH264, fetched from Cisco once.
-        if lumacast_receiver::config::load(&config_path).is_ok_and(|c| c.receiver.windows_own) {
-            std::thread::spawn(|| {
-                if let Err(e) = openh264::ensure_installed() {
-                    tracing::warn!(error = format!("{e:#}"), "OpenH264 is not installed yet");
-                }
-            });
-        }
+        // LumaCast decodes with Cisco's OpenH264, fetched from Cisco once.
+        std::thread::spawn(|| {
+            if let Err(e) = openh264::ensure_installed() {
+                tracing::warn!(error = format!("{e:#}"), "OpenH264 is not installed yet");
+            }
+        });
         (state::Platform::Windows, app::frame_backend(own_media::OwnMedia::new))
     };
     #[cfg(not(any(target_os = "linux", windows)))]

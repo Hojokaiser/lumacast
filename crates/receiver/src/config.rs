@@ -60,8 +60,9 @@ impl Default for Ui {
 pub struct Receiver {
     /// Name shown in the Windows "Cast" / Win+K list.
     pub name: String,
-    /// Windows only, experimental: LumaCast receives phones itself (windows_own.rs) instead
-    /// of through Windows' own Miracast receiver.
+    /// No longer used: Windows always uses LumaCast's own receiver (windows_own.rs). Kept so
+    /// settings files that still have it load; it isn't written any more.
+    #[serde(skip_serializing)]
     pub windows_own: bool,
 }
 

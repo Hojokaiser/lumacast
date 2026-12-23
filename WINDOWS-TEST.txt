@@ -1,19 +1,18 @@
 LUMACAST: TEST THE INDEPENDENT WINDOWS RECEIVER
 ===============================================
 
-This tests LumaCast receiving your phone by itself, without Windows' own
-Miracast receiver. It is experimental. Nothing is installed, and switching
-the setting off brings everything back the way it was.
+LumaCast on Windows receives your phone by itself. It doesn't need Windows'
+optional Wireless Display app. This hasn't been confirmed on a real PC yet.
+Nothing is installed.
 
 1. In Windows, download lumacast-<version>-windows.exe from
    https://github.com/Hojokaiser/lumacast/releases/latest
    and double-click it. (More info > Run anyway, if Windows warns.)
 2. Allow LumaCast on private networks if the firewall asks.
-3. Open the settings panel (the tab on the right edge), and under Network
-   switch on "LumaCast's own receiver". At the bottom, under Display,
-   also switch on "Log file". Close the panel with the same tab.
-   LumaCast restarts its receiver.
-   Wait about 10 seconds. It downloads Cisco's video decoder once.
+3. Open the settings panel (the tab on the right edge), and at the bottom,
+   under Display, switch on "Log file". Close the panel with the same tab.
+   Wait about 10 seconds: on its first start LumaCast downloads Cisco's
+   video decoder once.
 4. On the A24: swipe down twice, tap Smart View, and look for this PC.
    Try to cast. Note what happens:
    a) Does the PC appear in the list?   (its name ends in "LumaCast")
@@ -35,4 +34,3 @@ KEYBOARD AND MOUSE (if another Windows PC is around)
    casting PC. Press Ctrl + Alt + Esc to get LumaCast's own controls back.
    Note what works.
 
-To go back: switch "LumaCast's own receiver" off again.

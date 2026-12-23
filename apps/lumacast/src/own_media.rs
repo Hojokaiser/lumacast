@@ -6,8 +6,7 @@
 //! Sound is LPCM (uncompressed) or AAC-LC (decoded in Rust, see `lumacast_receiver::aac`),
 //! played through PulseAudio/PipeWire on Linux and WASAPI on Windows.
 //!
-//! On Windows this is used by the experimental own receiver; with Windows' own Miracast
-//! receiver, Windows decodes the stream itself and only hands frames to `frame_output`.
+//! Windows and Linux use the same code: LumaCast receives and decodes everything itself.
 
 use std::net::UdpSocket;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,8 +18,6 @@ use anyhow::{Context, Result};
 use lumacast_receiver::reorder::Reorder;
 use lumacast_receiver::ts::{lpcm_samples, Demuxer, StreamKind};
 use lumacast_receiver::{Config, MediaBackend, MediaSession};
-#[cfg(windows)]
-use slint::{Rgba8Pixel, SharedPixelBuffer};
 use tracing::{error, info, warn};
 use wfd_core::MediaParams;
 
@@ -60,15 +57,6 @@ impl Drop for Playing {
 impl MediaBackend for OwnMedia {
     fn plays_aac(&self) -> bool {
         true
-    }
-
-    #[cfg(windows)]
-    fn frame_output(&self) -> Option<lumacast_receiver::media::FrameOutput> {
-        let on_frame = self.on_frame.clone();
-        Some(Arc::new(move |width, height, rgba: Vec<u8>| {
-            let buffer = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&rgba, width, height);
-            on_frame(buffer);
-        }))
     }
 
     fn start(&self, cfg: &Config, params: &MediaParams) -> Result<Box<dyn MediaSession>> {

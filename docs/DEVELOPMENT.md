@@ -25,7 +25,7 @@ crates/
 apps/
   lumacast/     the app: shared Slint TV UI (ui/) for Linux, Windows and Android TV
                   Linux video: GStreamer → appsink → UI;  Android: MediaCodec + AAudio
-                  Windows: Media Foundation (H.264, AAC) + WASAPI; Wi-Fi Direct via WinRT
+                  Linux and Windows: own playback (Cisco's OpenH264, LPCM, AAC-LC); WASAPI on Windows
   lumacastd/    headless receiver (video opens in a GStreamer window)
 config/         example configuration
 packaging/      flatpak/, android/ (APK manifest, banner, build-apk.sh), windows/ (MSIX), dbus/, systemd/
@@ -119,7 +119,8 @@ Windows ships as an MSIX package through the Microsoft Store, which signs it.
   Wi-Fi must be switched on. Windows shows the PC's computer name in Wi-Fi Direct; apps can't change it.
 - **Conflicts:** turn off Windows' own "Projecting to this PC" (Settings > System), which uses
   the same port 7250 and Wi-Fi Direct.
-- Windows' `Windows.Media.Miracast` receiver API isn't used: it needs a UWP view and can't host this UI.
+- Windows' `Windows.Media.Miracast` receiver isn't used: it needs the optional Wireless Display app.
+  `crates/receiver/src/windows_own.rs` receives phones directly (method found by castaway, MIT).
 - **Testing:** [packaging/windows/lumacast-sandbox.wsb](../packaging/windows/lumacast-sandbox.wsb) opens
   Windows Sandbox with `dist\` mapped to `C:\Lumacast` and installs the test package. The sandbox has
   no Wi-Fi and is behind NAT, so it covers install, start, UI, firewall rules and uninstall.

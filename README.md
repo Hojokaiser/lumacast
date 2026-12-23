@@ -37,7 +37,7 @@ Versions are named after their build time: `2026.12.16.06.22` was built on 16 De
 | Receiver on | State |
 |---|---|
 | **Linux** | **Supported.** Tested with a Samsung Galaxy A24 (Smart View) and with GNOME Network Displays. Phones and Win + K need NetworkManager, wpa_supplicant and a Wi-Fi adapter with Wi-Fi Direct. |
-| **Windows 10 2004+ and 11** | **Supported.** Works on a real PC. Uses Windows' own Miracast receiver. |
+| **Windows 10 2004+ and 11** | **Being tested.** LumaCast receives by itself, without Windows' optional Wireless Display app. Not yet confirmed on a real PC. |
 | Android TV and Android | **Doesn't work.** See the note below. |
 
 Protected video (HDCP, used by many streaming services) is not supported and shows black.
@@ -88,10 +88,8 @@ On Linux there are two choices:
 | **Sound** | LPCM, 48 kHz stereo (required by Miracast) | LumaCast itself |
 | **Sound** | AAC-LC, 48 kHz stereo | LumaCast itself, with [Symphonia](https://github.com/pdeljanov/Symphonia)'s LC-only decoder |
 
-That's on Linux, and on Windows with the experimental "LumaCast's own receiver" switched on.
-LumaCast plays the stream itself, with no GStreamer or FFmpeg. **On Windows by default**, phones
-and Win + K connect through Windows' own Miracast receiver, which decodes the stream with
-Microsoft's licensed decoders, and LumaCast shows the picture.
+That's the same on Linux and Windows: LumaCast plays the stream itself, with no GStreamer,
+FFmpeg or Windows Miracast receiver.
 
 OpenH264 is fetched from Cisco once (about 0.5 MB): by Flatpak while installing, or by the AppImage
 on its first start, so the PC needs internet once. Cisco pays the H.264 patent
@@ -125,7 +123,7 @@ in lowercase: `lumacast`, app ID `io.github.lumacast.Lumacast`.
 
 - OpenH264 Video Codec provided by Cisco Systems, Inc. ([license](https://www.openh264.org/BINARY_LICENSE.txt))
 - AAC-LC sound: [Symphonia](https://github.com/pdeljanov/Symphonia)'s AAC decoder (MPL-2.0).
-- Windows, experimental own receiver: the way to make Windows advertise a Miracast display was found by
+- Windows: the way to make Windows advertise a Miracast display was found by
   [castaway](https://github.com/schlarpc/castaway) (MIT), see [castaway #410](https://github.com/schlarpc/castaway/issues/410).
 - [Slint](https://slint.dev) for the interface, and the [Inter](https://rsms.me/inter/) font (SIL Open Font License).
 

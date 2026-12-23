@@ -1,5 +1,5 @@
-//! Windows, experimental: LumaCast receives phones itself, without Windows' own Miracast
-//! receiver.
+//! Windows: LumaCast receives phones itself. It doesn't need Windows' Miracast receiver, which
+//! comes only with the optional Wireless Display app.
 //!
 //! A phone only lists a receiver whose Wi-Fi Direct frames carry the Wi-Fi Display IE.
 //! Windows' public `WiFiDirectAdvertisement` refuses that IE (it rejects the Wi-Fi Alliance

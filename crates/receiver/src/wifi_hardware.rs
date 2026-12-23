@@ -237,7 +237,8 @@ fn windows_bands(phys: &[i32], drivers: &str) -> (Option<bool>, Option<bool>, Op
 #[cfg(windows)]
 pub fn detect() -> anyhow::Result<WifiHardware> {
     use std::os::windows::process::CommandExt;
-    use windows::Media::Miracast::{MiracastReceiver, MiracastReceiverWiFiStatus};
+    use windows::Devices::Enumeration::DeviceInformation;
+    use windows::Devices::WiFiDirect::WiFiDirectDevice;
     use windows::Win32::Foundation::HANDLE;
     use windows::Win32::NetworkManagement::WiFi::*;
     use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
@@ -278,16 +279,16 @@ pub fn detect() -> anyhow::Result<WifiHardware> {
 
     // SAFETY: COM for this thread, balanced below.
     let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-    let status = MiracastReceiver::new().and_then(|r| r.GetStatus()).and_then(|s| s.WiFiStatus());
+    // Wi-Fi Direct: whether Windows lists a Wi-Fi Direct adapter (no Wireless Display app needed).
+    let found = WiFiDirectDevice::GetDeviceSelector()
+        .and_then(|selector| DeviceInformation::FindAllAsyncAqsFilter(&selector))
+        .and_then(|op| op.get())
+        .and_then(|list| list.Size());
     if com.is_ok() {
         // SAFETY: matches the successful CoInitializeEx above.
         unsafe { CoUninitialize() };
     }
-    let wifi_direct = match status {
-        Ok(MiracastReceiverWiFiStatus::MiracastNotSupported) => Some(false),
-        Ok(MiracastReceiverWiFiStatus::MiracastSupported | MiracastReceiverWiFiStatus::MiracastSupportNotOptimized) => Some(true),
-        _ => None,
-    };
+    let wifi_direct = found.ok().map(|n| n > 0);
     Ok(WifiHardware { ghz5, ghz6, wifi_direct, generation })
 }
 

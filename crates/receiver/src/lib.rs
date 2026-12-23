@@ -25,8 +25,6 @@ pub mod reorder;
 #[cfg(target_os = "linux")]
 pub mod wifi_link;
 #[cfg(windows)]
-mod windows_receiver;
-#[cfg(windows)]
 mod windows_own;
 
 /// When this release was built, yyyy.MM.dd.HH.mm (see packaging/stamp-version.sh). Ends in a newline.

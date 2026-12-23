@@ -221,7 +221,7 @@ pub async fn start(cfg: &Config) -> Result<Advertiser> {
     } else {
         None
     };
-    // Windows: Windows' own Miracast receiver advertises (windows_receiver.rs); apps
+    // Windows: windows_own.rs advertises through Windows' Miracast IE provider; apps
     // can't add the Wi-Fi Display IE themselves (p2p_windows.rs).
     #[cfg(windows)]
     let p2p: Option<crate::p2p_windows::P2pAdvertiser> = {

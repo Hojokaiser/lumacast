@@ -9,9 +9,6 @@
 //! * Local disconnect: send STOP_PROJECTION, then close (3.1.4).
 //! * Anything unexpected tears the 7250 connection down.
 
-// Windows uses Windows' own receiver (windows_receiver.rs) instead of this code path.
-#![cfg_attr(windows, allow(dead_code))]
-
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -80,25 +77,22 @@ impl Engine {
         let (direct, direct_rx) = mpsc::unbounded_channel();
         // Linux: the Wi-Fi Direct code hands phones to this engine.
         discovery::set_direct_sink(direct.clone());
-        // Windows: its own Miracast receiver does discovery and the connection (see windows_receiver).
+        // Windows: LumaCast receives phones itself (windows_own.rs hands them to `direct`),
+        // independent of Windows' optional Wireless Display app.
         #[cfg(windows)]
-        let task = if cfg.receiver.windows_own {
-            // Experimental: LumaCast's own receiver (windows_own.rs hands phones to `direct`).
+        let task = {
             let own = crate::windows_own::OwnSink::start(direct.clone());
             let disconnect = disconnect.clone();
             tokio::spawn(async move {
                 let _own = match own {
                     Ok(own) => Some(own),
                     Err(e) => {
-                        warn!(error = format!("{e:#}"), "LumaCast's own Windows receiver didn't start");
+                        warn!(error = format!("{e:#}"), "LumaCast's Windows receiver didn't start");
                         None
                     }
                 };
                 run(cfg, media, status, disconnect, stop_rx, direct_rx).await;
             })
-        } else {
-            drop(direct_rx);
-            tokio::spawn(crate::windows_receiver::run(cfg, media, status, disconnect.clone(), stop_rx))
         };
         #[cfg(not(windows))]
         let task = tokio::spawn(run(cfg, media, status, disconnect.clone(), stop_rx, direct_rx));

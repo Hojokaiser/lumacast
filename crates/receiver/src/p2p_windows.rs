@@ -9,7 +9,7 @@
 //! Windows advertises the PC's computer name as the Wi-Fi Direct device name; apps
 //! can't change it. The Miracast name sent over the network is still the receiver name.
 
-// Windows uses Windows' own receiver (windows_receiver.rs) instead of this code path.
+// Not used now: windows_own.rs advertises through Windows' Miracast IE provider instead.
 #![cfg_attr(windows, allow(dead_code))]
 
 use std::net::Ipv4Addr;
