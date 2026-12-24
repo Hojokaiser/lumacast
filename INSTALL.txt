@@ -17,23 +17,23 @@ Both contain everything LumaCast needs except Cisco's free H.264 video decoder
 Cisco's license covers the H.264 patent fees, and nobody has to pay anything.
 Sound is LPCM or AAC-LC (royalty-free). OpenH264 Video Codec provided by Cisco Systems, Inc.
 
-A. lumacast-2026.12.23.19.08-linux.AppImage  (simplest; nothing to install)
+A. lumacast-2026.12.24.08.11-linux.AppImage  (simplest; nothing to install)
    1. Copy the file to a folder you will keep, such as your home folder.
    2. Right-click it > Properties > switch on "Allow executing as program"
       (or "Executable as Program"). Then double-click it.
       In a terminal instead:
-          chmod +x lumacast-2026.12.23.19.08-linux.AppImage
-          ./lumacast-2026.12.23.19.08-linux.AppImage
+          chmod +x lumacast-2026.12.24.08.11-linux.AppImage
+          ./lumacast-2026.12.24.08.11-linux.AppImage
    3. The first start downloads Cisco's decoder (about 0.6 MB). If the PC was offline,
       start LumaCast again once it is online.
 
-B. The folder lumacast-2026.12.23.19.08-flatpak  (for Linux with Flatpak)
+B. The folder lumacast-2026.12.24.08.11-flatpak  (for Linux with Flatpak)
    1. Only if your Linux has no Flatpak yet (Ubuntu, for example): install Flatpak
       with the app store or "sudo apt install flatpak". Fedora, Mint and many others have it.
    2. Open a terminal in that folder and install the three files in this order:
           flatpak install --user -y 1-freedesktop-platform.flatpak
           flatpak install --user -y 2-freedesktop-graphics.flatpak
-          flatpak install --user -y 3-lumacast-2026.12.23.19.08.flatpak
+          flatpak install --user -y 3-lumacast-2026.12.24.08.11.flatpak
    3. Install Cisco's H.264 decoder (needs internet once):
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y flathub org.freedesktop.Platform.openh264//2.5.1
@@ -58,15 +58,28 @@ Phones need a Wi-Fi adapter in the PC that supports Wi-Fi Direct. Keep Wi-Fi swi
 also when the PC uses a network cable.
 
 
-WINDOWS PC     lumacast-2026.12.23.19.08-windows.exe
------------------------------------------
-Windows 10 (version 2004 or newer) or Windows 11, 64-bit. There is no installer.
+WINDOWS PC: CHOOSE ONE OF THREE FILES
+-------------------------------------
+Windows 10 (version 2004 or newer) or Windows 11, 64-bit.
 
-1. Copy the file to a folder you will keep, such as Documents, and double-click it.
-2. If Windows says it protected your PC, choose More info > Run anyway.
+A. lumacast-2026.12.24.08.11-windows-setup.exe  (standard install)
+   Double-click it and answer Yes. LumaCast goes into your user's programs, with an entry
+   in the Start menu. No administrator rights are needed. To remove it: Settings > Apps >
+   Installed apps > LumaCast > Uninstall.
+
+B. lumacast-2026.12.24.08.11-windows-portable.exe  (nothing to install)
+   Copy it to a folder you will keep, such as Documents, and double-click it.
+
+C. lumacast-2026.12.24.08.11-windows-store.msix  (Microsoft Store package)
+   For the Microsoft Store. Until LumaCast is in the Store, Windows only installs this file
+   for testing, on Windows 11: in PowerShell as administrator,
+       Add-AppxPackage -AllowUnsigned .\lumacast-2026.12.24.08.11-windows-store.msix
+
+Then, for A and B:
+1. If Windows says it protected your PC, choose More info > Run anyway.
    This appears because the file is not signed.
-3. When the firewall asks, allow LumaCast on private networks.
-4. Keep Wi-Fi switched on, and turn off "Projecting to this PC" in
+2. When the firewall asks, allow LumaCast on private networks.
+3. Keep Wi-Fi switched on, and turn off "Projecting to this PC" in
    Settings > System, because it uses the same connection.
 
 LumaCast receives phones itself; Windows' optional Wireless Display app is not needed.
@@ -85,7 +98,8 @@ It is not on Google Play for the same reason: it can't do its main job there.
 
 UPDATING
 --------
-Install the newer file over the old one. On Windows, replace the .exe.
+Install the newer file over the old one. On Windows, run the newer setup, or replace the
+portable .exe.
 
 
 IF CASTING DOES NOT WORK

@@ -38,9 +38,9 @@ The UI logic (screens, remote-control focus, Wi-Fi rules) is plain Rust in
 
 | Platform | Package |
 |---|---|
-| Linux | Flatpak only (`lumacast-<version>.flatpak`) |
-| Android TV | APK only (`lumacast-<version>-android.apk`) |
-| Windows | Microsoft Store, MSIX (`Lumacast_<version>.0_x64.msix`) |
+| Linux | Flatpak (`1-`, `2-`, `3-lumacast-<version>.flatpak`) and AppImage (`lumacast-<version>-linux.AppImage`) |
+| Windows | Setup (`-windows-setup.exe`), portable (`-windows-portable.exe`) and Microsoft Store (`-windows-store.msix`) |
+| Android TV | APK (`lumacast-2026.12.16.10.01-android-does-not-work.apk`), on hold |
 
 `dist/` holds only these packages. `lumacastd` and the `cargo` commands below are for development.
 
@@ -96,16 +96,20 @@ See [packaging/android/README.md](../packaging/android/README.md):
 
 ## Windows
 
-Windows ships as an MSIX package through the Microsoft Store, which signs it.
-`packaging/windows/build-msix.ps1` (run on Windows, needs WSL and the Windows SDK) cross-builds
-`lumacast.exe` (x86_64) with MinGW-w64 in WSL (`build-windows.sh`), then packs
-`dist\Lumacast_<version>.0_x64.msix` with MakePri and MakeAppx.
+Everything is built on Linux, no Windows tools needed. `packaging/windows/build-windows.sh` cross-builds
+`lumacast.exe` (x86_64) with MinGW-w64 and lays out `build/windows/msix-layout/`. Then
+`packaging/windows/package-windows.sh` makes the three downloads:
 
-- **Store build:** pass the Identity Name, Publisher and Publisher display name from Partner Center
-  (`-IdentityName`, `-Publisher`, `-PublisherDisplayName`) and upload the .msix unsigned.
-  Store review asks why the app needs `runFullTrust`: it is a desktop app with its own decoder and UI.
-- **Test build** (the default): unsigned, with a test publisher. Install it as administrator with
-  `Add-AppxPackage -AllowUnsigned <file>.msix`.
+- **Setup** (`-windows-setup.exe`, `apps/lumacast-setup`): LumaCast's own small installer. Installs for the
+  current user into `%LOCALAPPDATA%\Programs\LumaCast` (no administrator rights), adds a Start-menu entry
+  and an entry in Settings > Apps > Installed apps with an uninstaller. LumaCast is packed inside,
+  deflate-compressed.
+- **Portable** (`-windows-portable.exe`): the program itself; nothing to install.
+- **Microsoft Store** (`-windows-store.msix`, `packaging/windows/msix.py`): unsigned, the Store signs it.
+  For the Store, put the Identity Name, Publisher and Publisher display name from Partner Center into
+  `packaging/windows/identity.json`. Empty, the package gets an unsigned test publisher: install it as
+  administrator with `Add-AppxPackage -AllowUnsigned <file>.msix`. Store review asks why the app needs
+  `runFullTrust`: it is a desktop app with its own decoder and UI.
 - **Firewall:** the manifest opens TCP 7250, UDP 1028 and UDP 5353 for `lumacast.exe` on private and
   domain networks. If Windows calls your network Public, switch it to Private. A changed `rtp_port`
   is not covered by the rule.

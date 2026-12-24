@@ -5,7 +5,7 @@ LumaCast on Windows receives your phone by itself. It doesn't need Windows'
 optional Wireless Display app. This hasn't been confirmed on a real PC yet.
 Nothing is installed.
 
-1. In Windows, download lumacast-<version>-windows.exe from
+1. In Windows, download lumacast-<version>-windows-portable.exe from
    https://github.com/Hojokaiser/lumacast/releases/latest
    and double-click it. (More info > Run anyway, if Windows warns.)
 2. Allow LumaCast on private networks if the firewall asks.

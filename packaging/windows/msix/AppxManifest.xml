@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  MSIX manifest for the Microsoft Store. build-msix.ps1 fills in the @...@ values.
+  MSIX manifest for the Microsoft Store. msix.py fills in the @...@ values from identity.json.
   For local tests it uses an unsigned test publisher (the OID marks the package as unsigned,
   installable with Add-AppxPackage -AllowUnsigned). For the Store, pass the Identity Name,
   Publisher and Publisher display name from Partner Center; the Store signs the package.

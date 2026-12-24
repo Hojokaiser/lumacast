@@ -9,6 +9,7 @@ members = [
     "crates/pixels",
     "apps/lumacastd",
     "apps/lumacast",
+    "apps/lumacast-setup",
 ]
 # Patched Slint core: used through [patch.crates-io], not part of this workspace.
 exclude = ["third_party"]
@@ -42,6 +43,10 @@ gethostname = "0.5"
 # Slint's core without the built-in word-splitting dictionaries (see third_party/README.md).
 [patch.crates-io]
 i-slint-core = { path = "third_party/i-slint-core" }
+
+[profile.dev]
+# Line numbers in crash reports, but no full debugger data: keeps the build folder small.
+debug = "line-tables-only"
 
 [profile.release]
 # Small files: video decoding happens in Cisco's OpenH264, not in Rust.

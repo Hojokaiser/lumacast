@@ -5,7 +5,7 @@
 #
 # Needs: Rust target x86_64-pc-windows-gnu, MinGW-w64 (Ubuntu: gcc-mingw-w64-x86-64,
 # g++-mingw-w64-x86-64), rsvg-convert (librsvg2-bin) and python3.
-# Writes build/windows/msix-layout/. build-msix.ps1 (on Windows) packs it into the .msix.
+# Writes build/windows/msix-layout/. package-windows.sh turns it into the downloads.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
@@ -37,14 +37,9 @@ rm -rf "$layout"
 mkdir -p "$layout/Assets"
 cp "$exe" "$layout/lumacast.exe"
 a="$layout/Assets"
-for scale in 100 200 400; do
-    png $((50 * scale / 100))  "$a/StoreLogo.scale-$scale.png"
-    png $((150 * scale / 100)) "$a/Square150x150Logo.scale-$scale.png"
-    png $((44 * scale / 100))  "$a/Square44x44Logo.scale-$scale.png"
-done
-for s in 16 24 32 48 256; do
-    png $s "$a/Square44x44Logo.targetsize-$s.png"
-    png $s "$a/Square44x44Logo.targetsize-${s}_altform-unplated.png"
-done
+# Plain names, so the package needs no resource index (resources.pri) and builds on Linux.
+png 50  "$a/StoreLogo.png"
+png 150 "$a/Square150x150Logo.png"
+png 44  "$a/Square44x44Logo.png"
 cp VERSION "$layout/../version.txt"
 ls -l "$layout/lumacast.exe"
