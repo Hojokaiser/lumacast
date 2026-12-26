@@ -3,7 +3,12 @@
 
 #[cfg(not(target_os = "android"))]
 fn main() -> anyhow::Result<()> {
-    lumacast::run_desktop()
+    lumacast::crash::watch();
+    let result = lumacast::run_desktop();
+    if let Err(e) = &result {
+        lumacast::crash::report(&format!("LumaCast could not start:\n\n{e:#}"));
+    }
+    result
 }
 
 // On Android the app starts from `android_main` in the library; this binary is unused.

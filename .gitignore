@@ -2,6 +2,7 @@
 /target
 /build
 /dist
+/LumaCast-*/
 **/*.rs.bk
 /android/**/build
 /android/.gradle

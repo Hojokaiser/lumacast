@@ -39,7 +39,7 @@ The UI logic (screens, remote-control focus, Wi-Fi rules) is plain Rust in
 | Platform | Package |
 |---|---|
 | Linux | Flatpak (`1-`, `2-`, `3-lumacast-<version>.flatpak`) and AppImage (`lumacast-<version>-linux.AppImage`) |
-| Windows | Setup (`-windows-setup.exe`), portable (`-windows-portable.exe`) and Microsoft Store (`-windows-store.msix`) |
+| Windows | Setup (`-windows-setup.exe`), portable (`-windows-portable.exe`), PortableApps.com (`LumaCastPortable_<version>_English.paf.exe`) and Microsoft Store (`-windows-store.msix`) |
 | Android TV | APK (`lumacast-2026.12.16.10.01-android-does-not-work.apk`), on hold |
 
 `dist/` holds only these packages. `lumacastd` and the `cargo` commands below are for development.
@@ -105,6 +105,13 @@ Everything is built on Linux, no Windows tools needed. `packaging/windows/build-
   and an entry in Settings > Apps > Installed apps with an uninstaller. LumaCast is packed inside,
   deflate-compressed.
 - **Portable** (`-windows-portable.exe`): the program itself; nothing to install.
+- **PortableApps.com** (`LumaCastPortable_<version>_English.paf.exe`, `packaging/windows/package-portableapps.sh`):
+  the PortableApps.com Format, made with PortableApps.com's own Launcher 2.2.9 and Installer 3.9.26
+  compiled by Linux `makensis`, doing what their Windows wizards do. Settings in
+  `packaging/windows/portableapps/`; the launcher points `APPDATA` and `LOCALAPPDATA` into the
+  package's `Data` folder and asks for administrator rights (Wi-Fi Direct). The tools come from
+  portableapps.com (checked against their published SHA-256) and Ubuntu's `nsis` and `7zip`
+  packages, unpacked into the build cache; see the script's header.
 - **Microsoft Store** (`-windows-store.msix`, `packaging/windows/msix.py`): unsigned, the Store signs it.
   For the Store, put the Identity Name, Publisher and Publisher display name from Partner Center into
   `packaging/windows/identity.json`. Empty, the package gets an unsigned test publisher: install it as

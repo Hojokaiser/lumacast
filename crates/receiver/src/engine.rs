@@ -84,10 +84,15 @@ impl Engine {
             let own = crate::windows_own::OwnSink::start(direct.clone());
             let disconnect = disconnect.clone();
             tokio::spawn(async move {
+                // The window shows this as "Phones & Win + K"; without it, it stays at "Starting…".
                 let _own = match own {
-                    Ok(own) => Some(own),
+                    Ok(own) => {
+                        crate::discovery::report_p2p(crate::discovery::P2pState::Advertising);
+                        Some(own)
+                    }
                     Err(e) => {
                         warn!(error = format!("{e:#}"), "LumaCast's Windows receiver didn't start");
+                        crate::discovery::report_p2p(crate::discovery::P2pState::Failed(format!("{e:#}")));
                         None
                     }
                 };

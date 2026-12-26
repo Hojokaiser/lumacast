@@ -66,7 +66,7 @@ pub enum Effect {
     StartHelper,
     /// Look at the Wi-Fi and LAN adapters again (a cable may have been plugged in).
     DetectHardware,
-    /// Open LumaBeam, the app for iPhone, iPad and Mac.
+    /// Open LumaPort, the app for iPhone, iPad and Mac.
     OpenSister,
 }
 
@@ -79,7 +79,7 @@ pub enum ReadyFocus {
     Name,
     /// The tab that opens the settings panel.
     Panel,
-    /// The line that opens LumaBeam (Linux).
+    /// The line that opens LumaPort (Linux).
     Sister,
 }
 
@@ -556,7 +556,7 @@ impl UiState {
         }
     }
 
-    /// LumaBeam is out for Linux only.
+    /// LumaPort is out for Linux only.
     pub fn has_sister(&self) -> bool {
         self.platform == Platform::Linux
     }

@@ -14,6 +14,8 @@ pub mod state;
 mod trim;
 #[cfg(not(target_os = "android"))]
 pub mod logging;
+#[cfg(not(target_os = "android"))]
+pub mod crash;
 #[cfg(target_os = "linux")]
 pub mod commands;
 #[cfg(any(target_os = "linux", windows))]

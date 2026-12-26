@@ -805,7 +805,7 @@ component AboutBox inherits Rectangle {
     }
 }
 
-// "iPhone or Mac?  Open LumaBeam": one quiet line that leads to the sister app.
+// "iPhone or Mac?  Open LumaPort": one quiet line that leads to the sister app.
 component SisterLink inherits Rectangle {
     in property <string> question;
     in property <string> action;
@@ -850,7 +850,7 @@ export component OnePage inherits Rectangle {
     in property <string> error;
     in property <[string]> chips;
     in property <bool> windows-finds-it: true;
-    /// LumaBeam exists for this system.
+    /// LumaPort exists for this system.
     in property <bool> has-sister;
     in property <bool> editing;
     // 0 hardware bar, 1 name, 2 the panel's tab (remote focus while the panel is closed)
@@ -957,7 +957,7 @@ export component OnePage inherits Rectangle {
                 padding-top: 0.6rem;
                 SisterLink {
                     question: "iPhone or Mac?";
-                    action: "Open LumaBeam";
+                    action: "Open LumaPort";
                     focused: root.remote-focus == 3 && !root.panel-open;
                     clicked => {
                         root.open-sister();

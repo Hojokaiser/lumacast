@@ -28,7 +28,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use tracing::{info, warn};
 use windows::core::{s, HSTRING};
 use windows::Devices::WiFiDirect::{
-    WiFiDirectAdvertisementListenStateDiscoverability, WiFiDirectAdvertisementPublisher,
+    WiFiDirectAdvertisementListenStateDiscoverability, WiFiDirectAdvertisementPublisher, WiFiDirectAdvertisementPublisherStatus,
     WiFiDirectConnectionListener, WiFiDirectConnectionParameters, WiFiDirectConnectionRequestedEventArgs,
     WiFiDirectConnectionStatus, WiFiDirectDevice,
 };
@@ -95,6 +95,9 @@ impl Provider {
             let mut handle: *mut c_void = std::ptr::null_mut();
             let rc = open(1, &mut version, &mut handle);
             info!(rc, version, "own receiver: WFDOpenHandle");
+            if rc == 5 {
+                bail!("Windows refused Wi-Fi Direct (access denied, error 5). Start LumaCast as administrator");
+            }
             if rc != 0 {
                 bail!("Windows refused the Wi-Fi Direct handle (error {rc})");
             }
@@ -193,6 +196,10 @@ fn setup(direct: UnboundedSender<DirectSource>) -> Result<Running> {
         let args: &Option<windows::Devices::WiFiDirect::WiFiDirectAdvertisementPublisherStatusChangedEventArgs> = &args;
         if let Some(a) = args.as_ref() {
             info!(status = ?a.Status().ok(), error = ?a.Error().ok(), "own receiver: Wi-Fi Direct advertisement");
+            if a.Status().ok() == Some(WiFiDirectAdvertisementPublisherStatus::Aborted) {
+                let why = a.Error().map_or_else(|_| "Windows stopped advertising".into(), crate::p2p_windows::explain);
+                crate::discovery::report_p2p(crate::discovery::P2pState::Failed(why));
+            }
         }
         Ok(())
     }))?;

@@ -58,6 +58,15 @@ modules:
         path: ../..
         skip:
           - target
+          - LumaCast-Build
+          - LumaCast-Android
+          - LumaCast-AppImage
+          - LumaCast-Flatpak
+          - LumaCast-Linux
+          - LumaCast-PAF
+          - LumaCast-Setup
+          - LumaCast-Source
+          - LumaCast-Store
           - packaging/flatpak/.flatpak-builder
           - packaging/flatpak/build-dir
           - packaging/flatpak/repo

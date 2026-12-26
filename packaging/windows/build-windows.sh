@@ -41,5 +41,9 @@ a="$layout/Assets"
 png 50  "$a/StoreLogo.png"
 png 150 "$a/Square150x150Logo.png"
 png 44  "$a/Square44x44Logo.png"
+# PortableApps.com icons (package-portableapps.sh)
+icons="$layout/../portableapps-icons"
+rm -rf "$icons" && mkdir -p "$icons"
+for s in 16 32 75 128; do png $s "$icons/appicon_$s.png"; done
 cp VERSION "$layout/../version.txt"
 ls -l "$layout/lumacast.exe"

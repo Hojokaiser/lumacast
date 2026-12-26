@@ -147,7 +147,7 @@ fn publish(raw: &[u8]) -> Result<WiFiDirectAdvertisementPublisher> {
     Ok(publisher)
 }
 
-fn explain(error: WiFiDirectError) -> String {
+pub(crate) fn explain(error: WiFiDirectError) -> String {
     match error {
         WiFiDirectError::RadioNotAvailable => "Wi-Fi is switched off, or this PC has no Wi-Fi adapter".into(),
         WiFiDirectError::ResourceInUse => {

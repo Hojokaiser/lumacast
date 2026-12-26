@@ -25,7 +25,7 @@ the sending side, and your PC stays on your network while you cast.
    - **Windows:** press **Win + K**.
    - **Android:** Cast, Smart View or Screen mirroring in the quick settings.
    - **Linux:** GNOME Network Displays.
-   - **iPhone, iPad or Mac:** these need the separate app [LumaBeam](https://github.com/Hojokaiser/lumabeam) (Linux). On Linux, LumaCast has a line that opens it.
+   - **iPhone, iPad or Mac:** these need the separate app [LumaPort](https://github.com/Hojokaiser/lumaport) (Linux). On Linux, LumaCast has a line that opens it.
 3. Your screen appears on the PC. The button at the bottom right of LumaCast switches full screen on or off.
 
 Phones and Win + K need a Wi-Fi adapter with Wi-Fi Direct on the LumaCast PC. GNOME Network
