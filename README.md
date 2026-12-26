@@ -15,7 +15,7 @@ the sending side, and your PC stays on your network while you cast.
 <p align="center">
   <a href="https://github.com/Hojokaiser/lumacast/releases/latest"><b>⬇ Download the latest LumaCast</b></a>
   &nbsp;·&nbsp; Linux (AppImage or Flatpak) and Windows 10/11 &nbsp;·&nbsp;
-  <a href="INSTALL.txt">How to install</a>
+  <a href="INSTALL.txt">How to install</a> &nbsp;·&nbsp; <a href="https://hojokaiser.github.io/lumacast/">Website</a>
 </p>
 
 ## How to cast

@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LumaCast: your PC as a wireless screen for your phone</title>
+<meta name="description" content="LumaCast is a free, open Miracast receiver for Linux and Windows. Cast your phone or Windows PC to your computer with Smart View, Cast or Win + K. No account, no ads, no tracking.">
+<meta property="og:title" content="LumaCast">
+<meta property="og:description" content="Turn your PC into a wireless screen for your phone or Windows PC. Free and open.">
+<meta property="og:image" content="https://hojokaiser.github.io/lumacast/screenshots/lumacast.png">
+<link rel="icon" href="assets/lumacast.svg" type="image/svg+xml">
+<style>
+@font-face { font-family: Inter; font-weight: 400; font-display: swap; src: url(assets/Inter-Regular.otf) format("opentype"); }
+@font-face { font-family: Inter; font-weight: 600; font-display: swap; src: url(assets/Inter-SemiBold.otf) format("opentype"); }
+@font-face { font-family: Inter; font-weight: 800; font-display: swap; src: url(assets/Inter-ExtraBold.otf) format("opentype"); }
+:root {
+  --bg: #0E1116; --panel: #151A22; --button: #1F2A38; --fg: #F2F4F8; --muted: #9AA3B2;
+  --accent: #5FB3FF; --ok: #7FE0A8; --warn: #FFD38A; --error: #FF8A80; --line: #263243;
+  --radius: 14px; --max: 1080px;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 400 17px/1.6 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.wrap { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
+.keys { white-space: nowrap; }
+kbd { font: 600 0.85em Inter, system-ui, sans-serif; background: var(--button); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; padding: 1px 7px; }
+
+/* Top bar */
+nav { position: sticky; top: 0; z-index: 10; background: rgba(14,17,22,.85); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+nav .wrap { display: flex; align-items: center; gap: 24px; height: 60px; }
+nav .brand { display: flex; align-items: center; gap: 10px; color: var(--fg); font-weight: 800; font-size: 18px; }
+nav .brand img { width: 30px; height: 30px; }
+nav .links { margin-left: auto; display: flex; gap: 22px; font-size: 15px; }
+nav .links a { color: var(--muted); }
+nav .links a:hover { color: var(--fg); text-decoration: none; }
+
+/* Hero */
+.hero { position: relative; padding: 80px 0 40px; text-align: center; overflow: hidden; }
+.hero::before { content: ""; position: absolute; inset: -40% -20% auto; height: 640px; background: radial-gradient(closest-side, rgba(95,179,255,.18), transparent 70%); pointer-events: none; }
+.hero img.icon { width: 96px; height: 96px; position: relative; }
+.hero h1 { position: relative; margin: 18px 0 10px; font-size: clamp(36px, 6vw, 60px); line-height: 1.08; font-weight: 800; letter-spacing: -0.02em; }
+.hero h1 span { color: var(--accent); }
+.hero p.lead { position: relative; max-width: 640px; margin: 0 auto 30px; color: var(--muted); font-size: 19px; }
+.cta { position: relative; display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+.btn { display: inline-flex; align-items: center; gap: 10px; padding: 13px 22px; border-radius: 12px; font-weight: 600; font-size: 16px; border: 1px solid var(--line); background: var(--button); color: var(--fg); }
+.btn:hover { text-decoration: none; border-color: #3A4A63; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #0B1220; }
+.btn.primary:hover { background: #7CC1FF; }
+.btn svg { width: 18px; height: 18px; flex: none; }
+.hero .small { position: relative; margin-top: 14px; color: var(--muted); font-size: 14px; }
+.shot { position: relative; margin: 54px auto 0; max-width: 1000px; border-radius: 16px; border: 1px solid var(--line); overflow: hidden; box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 0 0 1px rgba(95,179,255,.06); }
+.shot img { display: block; width: 100%; height: auto; }
+
+/* Sections */
+section { padding: 72px 0; }
+section + section { border-top: 1px solid var(--line); }
+h2 { font-size: clamp(26px, 3.6vw, 36px); font-weight: 800; letter-spacing: -0.01em; margin: 0 0 10px; text-align: center; }
+p.sub { color: var(--muted); text-align: center; max-width: 640px; margin: 0 auto 40px; }
+.grid { display: grid; gap: 18px; }
+.g3 { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
+.card h3 { margin: 0 0 6px; font-size: 18px; font-weight: 600; }
+.card p { margin: 0; color: var(--muted); font-size: 15.5px; }
+.step .n { display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: rgba(95,179,255,.14); color: var(--accent); font-weight: 800; margin-bottom: 12px; }
+.devices { margin-top: 10px; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 15.5px; }
+.devices b { font-weight: 600; }
+.devices span { color: var(--muted); }
+
+/* Downloads */
+.dl-head { display: flex; justify-content: center; gap: 8px; margin-bottom: 28px; }
+.tab { padding: 9px 18px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); font: 600 15px Inter, system-ui, sans-serif; cursor: pointer; }
+.tab[aria-selected="true"] { background: var(--button); color: var(--fg); border-color: #3A4A63; }
+.panel[hidden] { display: none; }
+.dl .card { display: flex; flex-direction: column; gap: 12px; }
+.dl .card .meta { color: var(--muted); font-size: 13.5px; overflow-wrap: anywhere; margin-top: auto; }
+.g4 { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.dl .card .btn { align-self: flex-start; padding: 10px 16px; font-size: 15px; }
+.dl .card .files { display: flex; flex-wrap: wrap; gap: 8px; }
+.badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: rgba(95,179,255,.14); color: var(--accent); vertical-align: 2px; margin-left: 6px; }
+.badge.new { background: rgba(127,224,168,.14); color: var(--ok); }
+.note { margin-top: 22px; padding: 16px 20px; border-radius: 12px; border: 1px solid rgba(255,211,138,.3); background: rgba(255,211,138,.06); color: #E8DCC2; font-size: 15px; }
+.note b { color: var(--warn); }
+.version { text-align: center; color: var(--muted); font-size: 14px; margin-top: 22px; }
+
+/* Features */
+.feat .card h3 { display: flex; align-items: center; gap: 10px; }
+.feat svg { width: 22px; height: 22px; color: var(--accent); flex: none; }
+
+/* Status table */
+table { width: 100%; border-collapse: collapse; font-size: 15.5px; }
+td { padding: 14px 16px; border-top: 1px solid var(--line); vertical-align: top; }
+tr:first-child td { border-top: 0; }
+td:first-child { font-weight: 600; white-space: nowrap; width: 1%; }
+.ok { color: var(--ok); font-weight: 600; }
+.wip { color: var(--warn); font-weight: 600; }
+.no { color: var(--error); font-weight: 600; }
+
+/* Sister app */
+.sister { display: flex; gap: 22px; align-items: center; }
+.sister .icon { width: 64px; height: 64px; border-radius: 16px; background: var(--button); display: grid; place-items: center; flex: none; }
+.sister .icon svg { width: 34px; height: 34px; color: var(--accent); }
+
+footer { border-top: 1px solid var(--line); padding: 36px 0 48px; color: var(--muted); font-size: 14px; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 14px 28px; justify-content: space-between; }
+footer .links { display: flex; flex-wrap: wrap; gap: 18px; }
+
+@media (max-width: 640px) {
+  nav .links { display: none; }
+  .hero { padding-top: 54px; }
+  .sister { flex-direction: column; text-align: center; }
+  td:first-child { white-space: normal; }
+}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="#"><img src="assets/lumacast.svg" alt="">LumaCast</a>
+    <div class="links">
+      <a href="#how">How it works</a>
+      <a href="#download">Download</a>
+      <a href="#status">Status</a>
+      <a href="https://github.com/Hojokaiser/lumacast">GitHub</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <img class="icon" src="assets/lumacast.svg" alt="LumaCast icon">
+    <h1>Your PC, as a <span>wireless screen</span></h1>
+    <p class="lead">LumaCast is a free, open Miracast receiver. Show your phone or another PC on this computer with what they already have: Smart View, Cast or <span class="keys"><kbd>Win</kbd> + <kbd>K</kbd></span>. Nothing to install on the phone.</p>
+    <div class="cta">
+      <a class="btn primary" id="main-download" href="https://github.com/Hojokaiser/lumacast/releases/latest">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M6 11l6 6 6-6M5 20h14"/></svg>
+        <span id="main-label">Download LumaCast</span>
+      </a>
+      <a class="btn" href="#download">All downloads</a>
+    </div>
+    <p class="small" id="main-note">Linux and Windows 10/11 · Free · No account, ads or tracking</p>
+    <div class="shot">
+      <img src="screenshots/lumacast.png" width="1214" height="653" alt="LumaCast's window: the name to choose on your device, how to cast from Windows, Android and Linux, and the settings panel">
+    </div>
+  </div>
+</header>
+
+<section id="how">
+  <div class="wrap">
+    <h2>Cast in three steps</h2>
+    <p class="sub">No app on the sending side, no cloud, no account. Your devices talk to each other directly.</p>
+    <div class="grid g3">
+      <div class="card step">
+        <div class="n">1</div>
+        <h3>Start LumaCast on the PC</h3>
+        <p>It shows the name your devices will see, for example "LumaCast". Change it with the pencil if you like.</p>
+      </div>
+      <div class="card step">
+        <div class="n">2</div>
+        <h3>Choose that name on your device</h3>
+        <div class="devices">
+          <b>Android</b><span>Smart View, Cast or Screen mirroring</span>
+          <b>Windows</b><span><kbd>Win</kbd> + <kbd>K</kbd></span>
+          <b>Linux</b><span>GNOME Network Displays</span>
+        </div>
+      </div>
+      <div class="card step">
+        <div class="n">3</div>
+        <h3>Your screen appears</h3>
+        <p>Video and sound, up to 1080p at 60 frames a second. One button switches full screen on or off.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="download">
+  <div class="wrap">
+    <h2>Download</h2>
+    <p class="sub">Pick your system. Every file is the same LumaCast, packed in a different way.</p>
+    <div class="dl-head" role="tablist">
+      <button class="tab" role="tab" id="tab-linux" aria-controls="panel-linux" aria-selected="true">Linux</button>
+      <button class="tab" role="tab" id="tab-windows" aria-controls="panel-windows" aria-selected="false">Windows</button>
+    </div>
+
+    <div class="panel" id="panel-linux" role="tabpanel">
+      <div class="grid g3 dl">
+        <div class="card">
+          <h3>Flatpak <span class="badge">Recommended</span></h3>
+          <p>Installs cleanly and updates its parts with your system. Install the three files in their numbered order.</p>
+          <div class="files" data-files="flatpak"><a class="btn" href="https://github.com/Hojokaiser/lumacast/releases/latest">Get the three files</a></div>
+          <div class="meta">Needs Flatpak, which most Linux systems have</div>
+        </div>
+        <div class="card">
+          <h3>AppImage</h3>
+          <p>One file, nothing to install. Make it executable (right-click &gt; Properties), then double-click it.</p>
+          <a class="btn" data-asset="linux.AppImage" href="https://github.com/Hojokaiser/lumacast/releases/latest">Download AppImage</a>
+          <div class="meta" data-size="linux.AppImage"></div>
+        </div>
+      </div>
+      <p class="note"><b>For phones and Win + K</b>, the PC needs a Wi-Fi adapter with Wi-Fi Direct, and NetworkManager. LumaCast asks for your password once to set this up. GNOME Network Displays also works over your normal network.</p>
+    </div>
+
+    <div class="panel" id="panel-windows" role="tabpanel" hidden>
+      <div class="grid g4 dl">
+        <div class="card">
+          <h3>Setup <span class="badge">Recommended</span></h3>
+          <p>A standard install for your user, with a Start menu entry and an uninstaller in Installed apps.</p>
+          <a class="btn" data-asset="windows-setup.exe" href="https://github.com/Hojokaiser/lumacast/releases/latest">Download setup</a>
+          <div class="meta" data-size="windows-setup.exe"></div>
+        </div>
+        <div class="card">
+          <h3>PortableApps.com <span class="badge new">New</span></h3>
+          <p>For the PortableApps.com Platform, on a USB stick or anywhere. Settings stay in its own folder.</p>
+          <a class="btn" data-asset="_English.paf.exe" href="https://github.com/Hojokaiser/lumacast/releases/latest">Download .paf.exe</a>
+          <div class="meta" data-size="_English.paf.exe"></div>
+        </div>
+        <div class="card">
+          <h3>Portable</h3>
+          <p>Just the program: one file, nothing to install. Keep it in a folder and double-click it.</p>
+          <a class="btn" data-asset="windows-portable.exe" href="https://github.com/Hojokaiser/lumacast/releases/latest">Download .exe</a>
+          <div class="meta" data-size="windows-portable.exe"></div>
+        </div>
+        <div class="card">
+          <h3>Microsoft Store package</h3>
+          <p>For the Microsoft Store. Until LumaCast is listed there, Windows 11 installs it only for testing.</p>
+          <a class="btn" data-asset="windows-store.msix" href="https://github.com/Hojokaiser/lumacast/releases/latest">Download .msix</a>
+          <div class="meta" data-size="windows-store.msix"></div>
+        </div>
+      </div>
+      <p class="note"><b>Windows is being tested.</b> LumaCast receives by itself, without Windows' optional Wireless Display app, and needs administrator rights to set up Wi-Fi Direct: right-click &gt; Run as administrator (the PortableApps.com version asks by itself). If phones don't find the PC, please <a href="https://github.com/Hojokaiser/lumacast/issues">tell us</a>.</p>
+    </div>
+
+    <p class="version" id="version">Step-by-step help for every file: <a href="https://github.com/Hojokaiser/lumacast/blob/main/INSTALL.txt">INSTALL.txt</a></p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Made to stay out of your way</h2>
+    <p class="sub">Small, quiet and yours.</p>
+    <div class="grid g3 feat">
+      <div class="card">
+        <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Private</h3>
+        <p>No account, no ads, no tracking. LumaCast sends nothing to anyone, and keeps your PC on your own network while you cast.</p>
+      </div>
+      <div class="card">
+        <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg>Free, really</h3>
+        <p>Open source (MIT or Apache-2.0). Video uses Cisco's free OpenH264, fetched once from Cisco, so nobody pays any codec fees.</p>
+      </div>
+      <div class="card">
+        <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg>Fills the screen</h3>
+        <p>Leaves out the black bars a phone adds around its picture, or fills the whole screen. Your choice in the settings.</p>
+      </div>
+      <div class="card">
+        <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>Control the PC you cast</h3>
+        <p>While a Windows PC casts, your keyboard and mouse can control it. <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Esc</kbd> brings LumaCast back.</p>
+      </div>
+      <div class="card">
+        <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14 0M8.5 16.1a6 6 0 0 1 7 0M2 8.82a15 15 0 0 1 20 0M12 20h.01"/></svg>Knows your hardware</h3>
+        <p>Shows your Wi-Fi and network adapters, and only offers the Wi-Fi settings your card supports.</p>
+      </div>
+      <div class="card">
+        <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>Small</h3>
+        <p>About 12 MB installed. Everything on one page, with the settings sliding in from the side.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="status">
+  <div class="wrap">
+    <h2>Where it works</h2>
+    <p class="sub">LumaCast is a preview. Versions are named after the time they were built.</p>
+    <div class="card" style="padding:6px 8px">
+      <table>
+        <tr><td>Linux</td><td><span class="ok">Works.</span> Tested with a Samsung Galaxy A24 (Smart View) and GNOME Network Displays.</td></tr>
+        <tr><td>Windows 10 2004+ and 11</td><td><span class="wip">Being tested.</span> Receives by itself, no Wireless Display app needed. Not yet confirmed on a real PC.</td></tr>
+        <tr><td>iPhone, iPad, Mac</td><td>Need the sister app <a href="https://github.com/Hojokaiser/lumaport">LumaPort</a> (AirPlay, Linux).</td></tr>
+        <tr><td>Android TV</td><td><span class="no">Doesn't work.</span> Android only lets apps the TV's maker certified receive Miracast. There's nothing to buy that changes this.</td></tr>
+        <tr><td>Protected video</td><td>Streaming services that use HDCP show black. LumaCast doesn't support HDCP.</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="card sister">
+      <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></div>
+      <div>
+        <h3 style="margin:0 0 4px;font-size:20px">Casting from an iPhone or Mac?</h3>
+        <p>LumaPort is LumaCast's sister app for AirPlay, with the same window. On Linux, LumaCast has a line that opens it.</p>
+      </div>
+      <a class="btn" style="margin-left:auto;flex:none" href="https://github.com/Hojokaiser/lumaport">See LumaPort</a>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div>LumaCast · MIT or Apache-2.0 · OpenH264 Video Codec provided by Cisco Systems, Inc.<br>Built by one person with help from an AI (Claude).</div>
+    <div class="links">
+      <a href="https://github.com/Hojokaiser/lumacast">Source code</a>
+      <a href="https://github.com/Hojokaiser/lumacast/issues">Report a problem</a>
+      <a href="https://github.com/Hojokaiser/lumacast/blob/main/PRIVACY.md">Privacy</a>
+      <a href="https://github.com/Hojokaiser/lumacast/releases">All releases</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+// Tabs, the right download for this system, and direct links to the newest release.
+(function () {
+  var REPO = "Hojokaiser/lumacast";
+  var tabs = { linux: document.getElementById("tab-linux"), windows: document.getElementById("tab-windows") };
+  function show(name) {
+    Object.keys(tabs).forEach(function (k) {
+      tabs[k].setAttribute("aria-selected", k === name ? "true" : "false");
+      document.getElementById("panel-" + k).hidden = k !== name;
+    });
+  }
+  Object.keys(tabs).forEach(function (k) { tabs[k].addEventListener("click", function () { show(k); }); });
+
+  var ua = navigator.userAgent;
+  var system = /Windows/.test(ua) ? "windows" : /Linux|X11/.test(ua) && !/Android/.test(ua) ? "linux" : null;
+  if (system) show(system);
+
+  function mb(bytes) { return (bytes / 1048576).toFixed(1) + " MB"; }
+  fetch("https://api.github.com/repos/" + REPO + "/releases/latest")
+    .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
+    .then(function (rel) {
+      var assets = rel.assets || [];
+      function find(end) { return assets.filter(function (a) { return a.name.slice(-end.length) === end; })[0]; }
+      document.querySelectorAll("[data-asset]").forEach(function (el) {
+        var a = find(el.getAttribute("data-asset"));
+        if (a) el.href = a.browser_download_url;
+      });
+      document.querySelectorAll("[data-size]").forEach(function (el) {
+        var a = find(el.getAttribute("data-size"));
+        if (a) el.textContent = a.name + " · " + mb(a.size);
+      });
+      var fp = document.querySelector('[data-files="flatpak"]');
+      var parts = assets.filter(function (a) { return /^\d-.*\.flatpak$/.test(a.name); })
+        .sort(function (x, y) { return x.name < y.name ? -1 : 1; });
+      if (parts.length) fp.textContent = "";
+      parts.forEach(function (a) {
+        var link = document.createElement("a");
+        link.className = "btn"; link.href = a.browser_download_url;
+        link.textContent = a.name.charAt(0) + " · " + mb(a.size);
+        link.title = a.name;
+        fp.appendChild(link);
+      });
+      var version = (rel.tag_name || "").replace(/^v/, "");
+      var main = { windows: ["windows-setup.exe", "Download for Windows"], linux: ["linux.AppImage", "Download for Linux"] }[system];
+      if (main) {
+        var m = find(main[0]);
+        if (m) {
+          document.getElementById("main-download").href = m.browser_download_url;
+          document.getElementById("main-label").textContent = main[1];
+          document.getElementById("main-note").textContent = "Version " + version + " · " + mb(m.size) + " · Other systems and files below";
+        }
+      }
+      document.getElementById("version").insertAdjacentHTML("afterbegin", "Newest version: " + version + " · ");
+    })
+    .catch(function () { /* the buttons already point at the release page */ });
+})();
+</script>
+</body>
+</html>
