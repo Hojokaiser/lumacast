@@ -10,6 +10,8 @@ mod app;
 mod self_adb;
 #[cfg(target_os = "linux")]
 mod sister;
+#[cfg(any(target_os = "linux", windows))]
+mod website;
 pub mod state;
 mod trim;
 #[cfg(not(target_os = "android"))]

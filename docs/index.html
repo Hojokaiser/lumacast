@@ -102,6 +102,16 @@ td:first-child { font-weight: 600; white-space: nowrap; width: 1%; }
 .sister .icon { width: 64px; height: 64px; border-radius: 16px; background: var(--button); display: grid; place-items: center; flex: none; }
 .sister .icon svg { width: 34px; height: 34px; color: var(--accent); }
 
+/* Coffee */
+.coffee { text-align: center; padding: 44px 24px; background: linear-gradient(160deg, rgba(255,211,138,.10), rgba(95,179,255,.06)); border-color: rgba(255,211,138,.28); }
+.coffee .cup { width: 56px; height: 56px; color: var(--warn); margin-bottom: 8px; }
+.coffee h2 { margin-bottom: 8px; }
+.coffee p { max-width: 560px; margin: 0 auto 24px; }
+.btn.coffee-btn { background: var(--warn); border-color: var(--warn); color: #241A06; }
+.btn.coffee-btn:hover { background: #FFE0A8; }
+.coffee .small { margin-top: 14px; font-size: 13.5px; }
+.coffee .btn + .btn { margin-left: 10px; }
+
 footer { border-top: 1px solid var(--line); padding: 36px 0 48px; color: var(--muted); font-size: 14px; }
 footer .wrap { display: flex; flex-wrap: wrap; gap: 14px 28px; justify-content: space-between; }
 footer .links { display: flex; flex-wrap: wrap; gap: 18px; }
@@ -123,6 +133,7 @@ footer .links { display: flex; flex-wrap: wrap; gap: 18px; }
       <a href="#how">How it works</a>
       <a href="#download">Download</a>
       <a href="#status">Status</a>
+      <a href="#coffee">Support</a>
       <a href="https://github.com/Hojokaiser/lumacast">GitHub</a>
     </div>
   </div>
@@ -298,6 +309,22 @@ footer .links { display: flex; flex-wrap: wrap; gap: 18px; }
   </div>
 </section>
 
+<section id="coffee">
+  <div class="wrap">
+    <div class="card coffee">
+      <svg class="cup" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M17 9h1.5a2.5 2.5 0 0 1 0 5H17M3 21h15M8 2.5c.8 1 .8 2 0 3M12 2.5c.8 1 .8 2 0 3"/></svg>
+      <h2>Buy me a coffee</h2>
+      <p>LumaCast is free and stays free, with no ads and no tracking. If it saves you a cable or makes your evening easier, a coffee keeps it going.</p>
+      <a class="btn coffee-btn" href="https://paypal.me/hojokaiser" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8z"/></svg>
+        Buy me a coffee with PayPal
+      </a>
+      <a class="btn" href="#download">Download LumaCast</a>
+      <p class="small">Opens paypal.me/hojokaiser. Any amount is welcome.</p>
+    </div>
+  </div>
+</section>
+
 <footer>
   <div class="wrap">
     <div>LumaCast · MIT or Apache-2.0 · OpenH264 Video Codec provided by Cisco Systems, Inc.<br>Built by one person with help from an AI (Claude).</div>
@@ -306,6 +333,7 @@ footer .links { display: flex; flex-wrap: wrap; gap: 18px; }
       <a href="https://github.com/Hojokaiser/lumacast/issues">Report a problem</a>
       <a href="https://github.com/Hojokaiser/lumacast/blob/main/PRIVACY.md">Privacy</a>
       <a href="https://github.com/Hojokaiser/lumacast/releases">All releases</a>
+      <a href="https://paypal.me/hojokaiser">Buy me a coffee</a>
     </div>
   </div>
 </footer>

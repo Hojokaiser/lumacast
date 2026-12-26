@@ -78,6 +78,7 @@ export component AppWindow inherits Window {
     callback rename();
     callback toggle-hardware();
     callback open-sister();
+    callback open-website(string);
     callback show-about(bool);
     callback cancel-clicked();
     callback screen-clicked();
@@ -184,6 +185,7 @@ export component AppWindow inherits Window {
             close-panel => { root.close-settings(); }
             toggle-hardware => { root.toggle-hardware(); }
             open-sister => { root.open-sister(); }
+            open-website(section) => { root.open-website(section); }
             show-about(open) => { root.show-about(open); }
             fullscreen => { root.key("fullscreen"); }
             row-clicked(i) => { root.row-clicked(i); }

@@ -17,23 +17,23 @@ Both contain everything LumaCast needs except Cisco's free H.264 video decoder
 Cisco's license covers the H.264 patent fees, and nobody has to pay anything.
 Sound is LPCM or AAC-LC (royalty-free). OpenH264 Video Codec provided by Cisco Systems, Inc.
 
-A. lumacast-2026.12.26.08.19-linux.AppImage  (simplest; nothing to install)
+A. lumacast-2026.12.26.15.29-linux.AppImage  (simplest; nothing to install)
    1. Copy the file to a folder you will keep, such as your home folder.
    2. Right-click it > Properties > switch on "Allow executing as program"
       (or "Executable as Program"). Then double-click it.
       In a terminal instead:
-          chmod +x lumacast-2026.12.26.08.19-linux.AppImage
-          ./lumacast-2026.12.26.08.19-linux.AppImage
+          chmod +x lumacast-2026.12.26.15.29-linux.AppImage
+          ./lumacast-2026.12.26.15.29-linux.AppImage
    3. The first start downloads Cisco's decoder (about 0.6 MB). If the PC was offline,
       start LumaCast again once it is online.
 
-B. The folder lumacast-2026.12.26.08.19-flatpak  (for Linux with Flatpak)
+B. The folder lumacast-2026.12.26.15.29-flatpak  (for Linux with Flatpak)
    1. Only if your Linux has no Flatpak yet (Ubuntu, for example): install Flatpak
       with the app store or "sudo apt install flatpak". Fedora, Mint and many others have it.
    2. Open a terminal in that folder and install the three files in this order:
           flatpak install --user -y 1-freedesktop-platform.flatpak
           flatpak install --user -y 2-freedesktop-graphics.flatpak
-          flatpak install --user -y 3-lumacast-2026.12.26.08.19.flatpak
+          flatpak install --user -y 3-lumacast-2026.12.26.15.29.flatpak
    3. Install Cisco's H.264 decoder (needs internet once):
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y flathub org.freedesktop.Platform.openh264//2.5.1
@@ -62,23 +62,23 @@ WINDOWS PC: CHOOSE ONE OF FOUR FILES
 ------------------------------------
 Windows 10 (version 2004 or newer) or Windows 11, 64-bit.
 
-A. lumacast-2026.12.26.08.19-windows-setup.exe  (standard install)
+A. lumacast-2026.12.26.15.29-windows-setup.exe  (standard install)
    Double-click it and answer Yes. LumaCast goes into your user's programs, with an entry
    in the Start menu. Installing needs no administrator rights. To remove it: Settings >
    Apps > Installed apps > LumaCast > Uninstall.
 
-B. lumacast-2026.12.26.08.19-windows-portable.exe  (nothing to install)
+B. lumacast-2026.12.26.15.29-windows-portable.exe  (nothing to install)
    Copy it to a folder you will keep, such as Documents, and double-click it.
 
-C. LumaCastPortable_2026.12.26.08.19_English.paf.exe  (PortableApps.com)
+C. LumaCastPortable_2026.12.26.15.29_English.paf.exe  (PortableApps.com)
    For the PortableApps.com Platform, for example on a USB stick: in the Platform, choose
    Apps > Install a New App and pick this file. Or double-click it and choose a folder.
    Settings stay in its Data folder; nothing is left on the PC.
 
-D. lumacast-2026.12.26.08.19-windows-store.msix  (Microsoft Store package)
+D. lumacast-2026.12.26.15.29-windows-store.msix  (Microsoft Store package)
    For the Microsoft Store. Until LumaCast is in the Store, Windows only installs this file
    for testing, on Windows 11: in PowerShell as administrator,
-       Add-AppxPackage -AllowUnsigned .\lumacast-2026.12.26.08.19-windows-store.msix
+       Add-AppxPackage -AllowUnsigned .\lumacast-2026.12.26.15.29-windows-store.msix
 
 Then, for A, B and C:
 1. If Windows says it protected your PC, choose More info > Run anyway.

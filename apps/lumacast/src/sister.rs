@@ -27,7 +27,7 @@ pub fn open() {
 }
 
 /// A program of the PC itself, outside the Flatpak's sandbox and without the AppImage's settings.
-fn host(program: impl AsRef<std::ffi::OsStr>) -> Command {
+pub(crate) fn host(program: impl AsRef<std::ffi::OsStr>) -> Command {
     let mut cmd = if std::env::var_os("FLATPAK_ID").is_some() {
         let mut cmd = Command::new("flatpak-spawn");
         cmd.arg("--host").arg(program);

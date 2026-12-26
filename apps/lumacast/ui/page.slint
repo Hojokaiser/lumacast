@@ -873,6 +873,8 @@ export component OnePage inherits Rectangle {
     callback toggle-hardware();
     callback show-about(bool);
     callback open-sister();
+    // The website: "coffee" or "download" section.
+    callback open-website(string);
     callback fullscreen();
     callback row-clicked(int);
     callback option-clicked(int, int);
@@ -979,12 +981,13 @@ export component OnePage inherits Rectangle {
             }
         }
 
+        // Bottom left: the version, which opens About.
         Rectangle {
             x: 2.2rem;
             y: root.height - self.height - 1.8rem;
-            width: corner.preferred-width;
+            width: about.preferred-width;
             height: 2rem;
-            corner := HorizontalLayout {
+            about := HorizontalLayout {
                 spacing: 0.5rem;
                 Text {
                     text: "v" + root.version;
@@ -1010,8 +1013,83 @@ export component OnePage inherits Rectangle {
             }
         }
 
-        if root.can-fullscreen: Rectangle {
+        // Bottom right: a QR code for the phone (and a click for this PC) to the website's coffee
+        // and download sections.
+        corner := HorizontalLayout {
             x: parent.width - self.width - 2rem;
+            y: root.height - self.height - 1.6rem;
+            width: self.preferred-width;
+            height: 4.3rem;
+            spacing: 0.9rem;
+            VerticalLayout {
+                alignment: end;
+                spacing: 0.3rem;
+                Rectangle {
+                    width: coffee.preferred-width;
+                    height: 2rem;
+                    coffee := HorizontalLayout {
+                        alignment: end;
+                        spacing: 0.5rem;
+                        VerticalLayout {
+                            alignment: center;
+                            Image {
+                                source: @image-url("icons/coffee.svg");
+                                width: 1.3rem;
+                                height: 1.3rem;
+                                colorize: coffee-touch.has-hover ? Theme.accent : Theme.warn;
+                            }
+                        }
+                        Text {
+                            text: "Buy me a coffee";
+                            color: coffee-touch.has-hover ? Theme.accent : Theme.fg;
+                            font-size: 1.1rem;
+                            vertical-alignment: center;
+                        }
+                    }
+                    coffee-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.open-website("coffee");
+                        }
+                    }
+                }
+                Rectangle {
+                    width: updates.preferred-width;
+                    height: 2rem;
+                    updates := Text {
+                        text: "Downloads and updates";
+                        color: updates-touch.has-hover ? Theme.accent : Theme.muted;
+                        font-size: 1.1rem;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                    }
+                    updates-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.open-website("download");
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                width: 4.3rem;
+                Image {
+                    source: @image-url("icons/website-qr.svg");
+                    width: 4.3rem;
+                    height: 4.3rem;
+                    image-rendering: pixelated;
+                }
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.open-website("coffee");
+                    }
+                }
+            }
+        }
+
+        if root.can-fullscreen: Rectangle {
+            x: corner.x - self.width - 1.6rem;
             y: root.height - self.height - 1.6rem;
             width: 4rem;
             height: 4rem;

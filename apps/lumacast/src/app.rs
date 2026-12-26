@@ -901,6 +901,8 @@ fn wire(window: &AppWindow, controller: &Rc<Controller>) {
         }
     });
     window.on_open_sister(on(Box::new(|c| c.apply(|_| vec![Effect::OpenSister]))));
+    #[cfg(any(target_os = "linux", windows))]
+    window.on_open_website(|section| drop(std::thread::spawn(move || crate::website::open(&section))));
     window.on_open_settings(on(Box::new(|c| c.apply(|s| s.open_settings()))));
     window.on_cancel_clicked(on(Box::new(|c| c.apply(|_| vec![Effect::Disconnect]))));
     window.on_screen_clicked(on(Box::new(|c| c.key("any"))));
