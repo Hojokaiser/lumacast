@@ -8,6 +8,16 @@ export struct OptionItem {
 }
 
 // kind: "choice" | "stepper" | "toggle" | "text" | "card" | "devices" | "note" | "kv"
+// A part of LumaCast in the About box: name, version and source, what's going on, and the
+// button for it ("" for none).
+export struct ComponentItem {
+    name: string,
+    detail: string,
+    status: string,
+    action: string,
+    busy: bool,
+}
+
 export struct SettingRow {
     kind: string,
     label: string,

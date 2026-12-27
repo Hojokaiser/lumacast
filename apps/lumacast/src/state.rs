@@ -1195,9 +1195,10 @@ impl UiState {
                 Row::new(RowId::Static, RowKind::KeyValue, "Sound").value("LPCM or AAC-LC, 48 kHz stereo (royalty-free)"),
                 Row::new(RowId::Static, RowKind::KeyValue, "App").value(match self.platform {
                     Platform::AndroidTv => "Android TV app",
-                    Platform::Linux if std::env::var_os("APPIMAGE").is_some() => "Linux (AppImage)",
-                    Platform::Linux => "Linux (Flatpak)",
-                    Platform::Windows => "Windows app",
+                    #[cfg(any(target_os = "linux", windows))]
+                    Platform::Linux | Platform::Windows => crate::components::package().label(),
+                    #[cfg(not(any(target_os = "linux", windows)))]
+                    Platform::Linux | Platform::Windows => "desktop app",
                 }),
                 ];
                 if matches!(self.platform, Platform::Linux | Platform::Windows) {

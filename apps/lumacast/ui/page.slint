@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { SettingRow, OptionItem, StepItem } from "types.slint";
+import { SettingRow, OptionItem, StepItem, ComponentItem } from "types.slint";
 import { CastWay, SettingRowView } from "screens.slint";
 
 // The one page: what to choose on the casting device in the middle, the hardware bar folded
@@ -752,7 +752,9 @@ component HardwareBar inherits Rectangle {
 component AboutBox inherits Rectangle {
     in property <string> version;
     in property <[SettingRow]> rows;
+    in property <[ComponentItem]> components;
     callback close();
+    callback component-clicked(int);
     background: #000000AA;
     TouchArea {
         clicked => {
@@ -800,6 +802,59 @@ component AboutBox inherits Rectangle {
             }
             for row in root.rows: SettingRowView {
                 item: row;
+            }
+            if root.components.length > 0: Text {
+                text: "Components";
+                color: Theme.muted;
+                font-size: 1.1rem;
+                font-weight: 600;
+            }
+            for part[i] in root.components: HorizontalLayout {
+                spacing: 1.2rem;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 0.15rem;
+                    horizontal-stretch: 1;
+                    Text {
+                        text: part.name;
+                        color: Theme.fg;
+                        font-size: 1.25rem;
+                    }
+                    Text {
+                        text: part.detail;
+                        color: Theme.muted;
+                        font-size: 1.05rem;
+                        wrap: word-wrap;
+                    }
+                    if part.status != "": Text {
+                        text: part.status;
+                        color: part.busy ? Theme.accent : Theme.muted;
+                        font-size: 1.05rem;
+                        wrap: word-wrap;
+                    }
+                }
+                if part.action != "": VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: action-text.preferred-width + 2.4rem;
+                        height: 2.8rem;
+                        border-radius: 0.7rem;
+                        background: action-touch.has-hover ? Theme.button.brighter(20%) : Theme.button;
+                        border-width: 1px;
+                        border-color: Theme.line;
+                        action-text := Text {
+                            text: part.action;
+                            color: Theme.fg;
+                            font-size: 1.15rem;
+                        }
+                        action-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.component-clicked(i);
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -875,6 +930,8 @@ export component OnePage inherits Rectangle {
     callback open-sister();
     // The website: "coffee" or "download" section.
     callback open-website(string);
+    in property <[ComponentItem]> components;
+    callback component-clicked(int);
     callback fullscreen();
     callback row-clicked(int);
     callback option-clicked(int, int);
@@ -1050,12 +1107,12 @@ export component OnePage inherits Rectangle {
                                 source: @image-url("icons/coffee.svg");
                                 width: 1.3rem;
                                 height: 1.3rem;
-                                colorize: coffee-touch.has-hover ? Theme.accent : Theme.warn;
+                                colorize: coffee-touch.has-hover ? Theme.accent : Theme.muted;
                             }
                         }
                         Text {
                             text: "Buy me a coffee";
-                            color: coffee-touch.has-hover ? Theme.accent : Theme.fg;
+                            color: coffee-touch.has-hover ? Theme.accent : Theme.muted;
                             font-size: 1.1rem;
                             vertical-alignment: center;
                         }
@@ -1155,6 +1212,10 @@ export component OnePage inherits Rectangle {
     if root.about-open: AboutBox {
         version: root.version;
         rows: root.about;
+        components: root.components;
+        component-clicked(i) => {
+            root.component-clicked(i);
+        }
         close => {
             root.show-about(false);
         }

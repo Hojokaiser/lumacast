@@ -90,6 +90,26 @@ pub fn report_adapters(adapters: Vec<lumacast_receiver::adapters::Adapter>) {
     });
 }
 
+/// The Components list in the About box (src/components.rs), from any thread.
+#[cfg(any(target_os = "linux", windows))]
+pub fn show_components(items: Vec<crate::components::Item>) {
+    let _ = slint::invoke_from_event_loop(move || {
+        with_controller(|c| {
+            let model: Vec<crate::ComponentItem> = items
+                .into_iter()
+                .map(|i| crate::ComponentItem {
+                    name: i.name.into(),
+                    detail: i.detail.into(),
+                    status: i.status.into(),
+                    action: i.action.into(),
+                    busy: i.busy,
+                })
+                .collect();
+            c.window.set_components(ModelRc::new(VecModel::from(model)));
+        })
+    });
+}
+
 /// Android: the Wi-Fi driver, as told by the helper.
 #[cfg(target_os = "android")]
 pub fn report_wifi_driver(driver: String) {
@@ -942,8 +962,14 @@ fn wire(window: &AppWindow, controller: &Rc<Controller>) {
                     vec![]
                 });
             }
+            #[cfg(any(target_os = "linux", windows))]
+            if open {
+                crate::components::check();
+            }
         }
     });
+    #[cfg(any(target_os = "linux", windows))]
+    window.on_component_clicked(|i| crate::components::clicked(i.max(0) as usize));
     window.on_row_clicked({
         let with = with.clone();
         move |i| {

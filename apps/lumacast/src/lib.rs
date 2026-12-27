@@ -11,7 +11,7 @@ mod self_adb;
 #[cfg(target_os = "linux")]
 mod sister;
 #[cfg(any(target_os = "linux", windows))]
-mod website;
+pub(crate) mod website;
 pub mod state;
 mod trim;
 #[cfg(not(target_os = "android"))]
@@ -22,6 +22,14 @@ pub mod crash;
 pub mod commands;
 #[cfg(any(target_os = "linux", windows))]
 mod openh264;
+#[cfg(any(target_os = "linux", windows))]
+pub mod components;
+
+/// `lumacast --check-openh264 <library>` (see components.rs).
+#[cfg(any(target_os = "linux", windows))]
+pub fn check_openh264(path: &std::path::Path) -> anyhow::Result<()> {
+    openh264::check_library(path)
+}
 #[cfg(any(target_os = "linux", windows))]
 mod own_media;
 

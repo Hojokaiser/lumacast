@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { SettingRow, OptionItem, StepItem } from "types.slint";
+import { SettingRow, OptionItem, StepItem, ComponentItem } from "types.slint";
 // Inter is embedded so the APK and the Flatpak render identical type (SIL OFL, see fonts/).
 import "fonts/Inter-Regular.otf";
 import "fonts/Inter-SemiBold.otf";
@@ -79,6 +79,8 @@ export component AppWindow inherits Window {
     callback toggle-hardware();
     callback open-sister();
     callback open-website(string);
+    in property <[ComponentItem]> components;
+    callback component-clicked(int);
     callback show-about(bool);
     callback cancel-clicked();
     callback screen-clicked();
@@ -186,6 +188,8 @@ export component AppWindow inherits Window {
             toggle-hardware => { root.toggle-hardware(); }
             open-sister => { root.open-sister(); }
             open-website(section) => { root.open-website(section); }
+            components: root.components;
+            component-clicked(i) => { root.component-clicked(i); }
             show-about(open) => { root.show-about(open); }
             fullscreen => { root.key("fullscreen"); }
             row-clicked(i) => { root.row-clicked(i); }

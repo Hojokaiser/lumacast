@@ -8,6 +8,8 @@
 //! `openh264-2.5.1-win64.dll.bz2` from ciscobinary.openh264.org, checks its SHA-256, and keeps
 //! the DLL in `%LOCALAPPDATA%\Lumacast\openh264`. Plain HTTP is enough because of the checksum,
 //! and it also works on Windows 7, whose built-in TLS is too old for many servers.
+//! * Newer versions come from Cisco through Components in the About box (src/components.rs);
+//!   that copy, named in `openh264/current`, is used first on every system.
 //!
 //! OpenH264 Video Codec provided by Cisco Systems, Inc.
 
@@ -47,13 +49,13 @@ pub const CREDIT: &str = "OpenH264 Video Codec provided by Cisco Systems, Inc.";
 
 #[cfg(windows)]
 fn folder() -> PathBuf {
-    let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    base.join("Lumacast").join("openh264")
+    crate::components::openh264_dir().unwrap_or_else(|| std::env::temp_dir().join("Lumacast").join("openh264"))
 }
 
+/// The copy updated from Cisco if there is one, else the one fetched on the first start.
 #[cfg(windows)]
 fn dll_path() -> PathBuf {
-    folder().join(DLL)
+    crate::components::openh264_current().unwrap_or_else(|| folder().join(DLL))
 }
 
 #[cfg(windows)]
@@ -148,7 +150,8 @@ impl Library {
     /// into a folder on the library path. Elsewhere: the system's own copy, if any.
     #[cfg(target_os = "linux")]
     fn open_openh264() -> Result<Self> {
-        let candidates = ["/app/lib/openh264/extra/libopenh264.so.7", "libopenh264.so.7"];
+        let own = crate::components::openh264_current().map(|p| p.to_string_lossy().to_string());
+        let candidates = own.iter().map(String::as_str).chain(["/app/lib/openh264/extra/libopenh264.so.7", "libopenh264.so.7"]);
         for name in candidates {
             let c = std::ffi::CString::new(name).expect("no NUL");
             // SAFETY: dlopen with a NUL-terminated name.
@@ -168,6 +171,28 @@ impl Library {
             "The H.264 video decoder from Cisco (OpenH264) is missing. LumaCast downloads it when it \
              starts; connect to the internet and start LumaCast again"
         )
+    }
+
+    /// One particular file (the check of a new version).
+    fn open_path(path: &std::path::Path) -> Result<Self> {
+        #[cfg(windows)]
+        {
+            use windows::core::HSTRING;
+            use windows::Win32::System::LibraryLoader::LoadLibraryW;
+            // SAFETY: loading a DLL by full path.
+            let module = unsafe { LoadLibraryW(&HSTRING::from(path.as_os_str())) }.context("loading OpenH264")?;
+            Ok(Self(module.0))
+        }
+        #[cfg(target_os = "linux")]
+        {
+            let c = std::ffi::CString::new(path.to_string_lossy().as_bytes())?;
+            // SAFETY: dlopen with a NUL-terminated name.
+            let handle = unsafe { libc::dlopen(c.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL) };
+            if handle.is_null() {
+                bail!("couldn't load {}", path.display());
+            }
+            Ok(Self(handle))
+        }
     }
 
     fn symbol(&self, name: &std::ffi::CStr) -> Result<*const c_void> {
@@ -247,9 +272,41 @@ pub struct VideoDecoder {
 // The decoder is only used from the media thread that created it.
 unsafe impl Send for VideoDecoder {}
 
+/// The version of the OpenH264 that video would use now, if there is one.
+pub fn library_version() -> Option<String> {
+    #[repr(C)]
+    struct Version {
+        major: c_uint,
+        minor: c_uint,
+        revision: c_uint,
+        reserved: c_uint,
+    }
+    let lib = Library::open_openh264().ok()?;
+    // SAFETY: WelsGetCodecVersionEx fills a struct of four unsigned ints (codec_api.h).
+    unsafe {
+        let get: unsafe extern "C" fn(*mut Version) = std::mem::transmute(lib.symbol(c"WelsGetCodecVersionEx").ok()?);
+        let mut v = Version { major: 0, minor: 0, revision: 0, reserved: 0 };
+        get(&mut v);
+        Some(format!("{}.{}.{}", v.major, v.minor, v.revision))
+    }
+}
+
+/// `lumacast --check-openh264 <library>`: decodes a small test picture with that library.
+/// Run as its own process, so a library that doesn't fit can't crash the running LumaCast.
+pub fn check_library(path: &std::path::Path) -> Result<()> {
+    let mut decoder = VideoDecoder::with_library(Library::open_path(path)?, 64, 64)?;
+    if decoder.decode(include_bytes!("test-picture.h264")).is_none() {
+        bail!("OpenH264 decoded no picture");
+    }
+    Ok(())
+}
+
 impl VideoDecoder {
     pub fn new(width: u32, height: u32) -> Result<Self> {
-        let lib = Library::open_openh264()?;
+        Self::with_library(Library::open_openh264()?, width, height)
+    }
+
+    fn with_library(lib: Library, width: u32, height: u32) -> Result<Self> {
         // SAFETY: Cisco's library (checked by SHA-256 when LumaCast downloaded it); the two
         // exported C functions have the signatures fixed by codec_api.h.
         unsafe {
