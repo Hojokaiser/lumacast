@@ -753,8 +753,13 @@ component AboutBox inherits Rectangle {
     in property <string> version;
     in property <[SettingRow]> rows;
     in property <[ComponentItem]> components;
+    // The sealed credit (credit/credit.txt): "Made with" words, maker, page.
+    in property <[string]> credit-words;
+    in property <string> credit-maker;
+    in property <string> credit-page;
     callback close();
     callback component-clicked(int);
+    callback open-page();
     background: #000000AA;
     TouchArea {
         clicked => {
@@ -856,6 +861,53 @@ component AboutBox inherits Rectangle {
                     }
                 }
             }
+            // The credit, quiet, at the end.
+            if root.credit-words.length >= 2: VerticalLayout {
+                padding-top: 0.8rem;
+                spacing: 0.3rem;
+                Text {
+                    text: root.credit-words[0];
+                    color: Theme.muted;
+                    font-size: 1.05rem;
+                }
+                HorizontalLayout {
+                    spacing: 0.6rem;
+                    alignment: start;
+                    Image {
+                        source: @image-url("icons/lumacast.svg");
+                        width: 1.6rem;
+                        height: 1.6rem;
+                    }
+                    Text {
+                        text: root.credit-words[1];
+                        color: Theme.fg;
+                        font-size: 1.25rem;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: "by " + root.credit-maker;
+                        color: Theme.muted;
+                        font-size: 1.05rem;
+                        vertical-alignment: center;
+                    }
+                }
+                Rectangle {
+                    width: page-text.preferred-width;
+                    height: page-text.preferred-height;
+                    page-text := Text {
+                        text: root.credit-page;
+                        color: page-touch.has-hover ? Theme.accent : Theme.muted;
+                        font-size: 1.05rem;
+                    }
+                    page-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.open-page();
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -933,6 +985,11 @@ export component OnePage inherits Rectangle {
     in property <[ComponentItem]> components;
     callback component-clicked(int);
     callback fullscreen();
+    // From the sealed credit: the QR code to the page's coffee section, and the credit itself.
+    in property <image> qr;
+    in property <[string]> credit-words;
+    in property <string> credit-maker;
+    in property <string> credit-page;
     callback row-clicked(int);
     callback option-clicked(int, int);
     callback step-clicked(int, int);
@@ -1081,7 +1138,7 @@ export component OnePage inherits Rectangle {
             Rectangle {
                 width: 4.3rem;
                 Image {
-                    source: @image-url("icons/website-qr.svg");
+                    source: root.qr;
                     width: 4.3rem;
                     height: 4.3rem;
                     image-rendering: pixelated;
@@ -1120,7 +1177,7 @@ export component OnePage inherits Rectangle {
                     coffee-touch := TouchArea {
                         mouse-cursor: pointer;
                         clicked => {
-                            root.open-website("coffee");
+                            root.open-website("paypal");
                         }
                     }
                 }
@@ -1213,6 +1270,12 @@ export component OnePage inherits Rectangle {
         version: root.version;
         rows: root.about;
         components: root.components;
+        credit-words: root.credit-words;
+        credit-maker: root.credit-maker;
+        credit-page: root.credit-page;
+        open-page => {
+            root.open-website("");
+        }
         component-clicked(i) => {
             root.component-clicked(i);
         }

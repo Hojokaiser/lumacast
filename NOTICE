@@ -1,0 +1,43 @@
+LUMACAST
+Copyright 2026 Hojokaiser
+
+LumaCast is free and open source software. There is no paid version.
+You may use it for anything, also for paid work. You may copy it, change it,
+compile it and pass it on under the GNU General Public License, version 3, as
+published by the Free Software Foundation. The full text is in the file LICENSE.
+Whoever passes the app on, changed or not, for money or not, must give the
+source code too, under the same licence, and must keep the credit described
+below. If you paid someone for this app, you still have all these rights.
+
+This program comes without any warranty. See the GNU General Public License.
+You are responsible for what you show and for the laws where you are.
+
+Versions of LumaCast published before 27 December 2026 were licensed under the
+MIT or Apache-2.0 licence; those copies keep that licence.
+
+ADDITIONAL TERMS UNDER SECTION 7 OF THE GNU GENERAL PUBLIC LICENSE, VERSION 3
+
+a) Credit stays (section 7b). The app credits its author with these words, the
+   app's icon and a link to the app's page:
+
+       Made with free open source app:
+       LumaCast
+       https://hojokaiser.github.io/lumacast/
+
+   This credit must be preserved, readable and not hidden or covered, in the
+   app and in every changed version of it, wherever the app shows it: in its
+   About window and next to its QR code.
+
+b) Changed versions say so (section 7c). A changed version must be clearly
+   marked as changed, and must not be presented as the original.
+
+c) Names (section 7e). This licence gives no right to use the name Hojokaiser,
+   or the name or icon of LumaCast, for another product. Showing the credit
+   described in a) is always allowed.
+
+d) Additional permission (section 7). LumaCast may be combined with Cisco's
+   OpenH264 binary, which it downloads from Cisco and which Cisco licenses
+   under its own terms, and conveyed without the source of that binary.
+
+What you cast with the app is yours: your screens, sound and data do not have
+to be shared with anyone.

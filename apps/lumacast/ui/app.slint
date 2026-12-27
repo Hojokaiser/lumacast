@@ -79,6 +79,13 @@ export component AppWindow inherits Window {
     callback toggle-hardware();
     callback open-sister();
     callback open-website(string);
+    // The sealed credit (credit/credit.txt). A changed copy shows only changed-copy.
+    in property <image> qr;
+    in property <[string]> credit-words;
+    in property <string> credit-maker;
+    in property <string> credit-page;
+    in property <string> changed-copy;
+    in property <string> changed-detail;
     in property <[ComponentItem]> components;
     callback component-clicked(int);
     callback show-about(bool);
@@ -190,6 +197,10 @@ export component AppWindow inherits Window {
             open-website(section) => { root.open-website(section); }
             components: root.components;
             component-clicked(i) => { root.component-clicked(i); }
+            qr: root.qr;
+            credit-words: root.credit-words;
+            credit-maker: root.credit-maker;
+            credit-page: root.credit-page;
             show-about(open) => { root.show-about(open); }
             fullscreen => { root.key("fullscreen"); }
             row-clicked(i) => { root.row-clicked(i); }
@@ -220,6 +231,29 @@ export component AppWindow inherits Window {
             clicked => { root.screen-clicked(); }
             pointer(kind, button, x, y, w, h) => { root.input-pointer(kind, button, x, y, w, h); }
             wheel(notches) => { root.input-wheel(notches); }
+        }
+    }
+    if root.changed-copy != "": Rectangle {
+        background: Theme.bg;
+        TouchArea {}
+        VerticalLayout {
+            alignment: center;
+            padding: 4rem;
+            spacing: 1.4rem;
+            Text {
+                text: root.changed-copy;
+                color: Theme.fg;
+                font-size: 2.4rem;
+                font-weight: 800;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: root.changed-detail;
+                color: Theme.muted;
+                font-size: 1.4rem;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+            }
         }
     }
 }

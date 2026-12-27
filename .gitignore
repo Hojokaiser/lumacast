@@ -28,3 +28,6 @@
 /HANDOFF-*.md
 /.claude
 CLAUDE.local.md
+
+# App Keys: the private sealing key never goes into this project
+keys/

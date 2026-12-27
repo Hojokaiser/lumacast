@@ -45,7 +45,7 @@ cp "$here/portableapps/LumaCastPortable.ini" "$out/App/AppInfo/Launcher/"
 cp "$root/apps/lumacast/windows/lumacast.ico" "$out/App/AppInfo/appicon.ico"
 for s in 16 32 75 128; do cp "$layout/../portableapps-icons/appicon_$s.png" "$out/App/AppInfo/"; done
 cp "$here/portableapps/help.html" "$out/help.html"
-cp "$root/LICENSE-MIT" "$root/LICENSE-APACHE" "$out/Other/Source/"
+cp "$root/LICENSE" "$root/NOTICE" "$out/Other/Source/"
 cp "$pa/Launcher/Other/Source/License.txt" "$out/Other/Source/LauncherLicense.txt"
 rmdir "$out/Data"   # the Launcher makes it on first start
 

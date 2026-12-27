@@ -5,6 +5,7 @@
 //! * Windows: `run_desktop`, received and decoded by LumaCast itself, as on Linux.
 
 mod app;
+pub mod credit;
 #[cfg(any(target_os = "android", test))]
 #[cfg_attr(not(target_os = "android"), allow(dead_code))]
 mod self_adb;

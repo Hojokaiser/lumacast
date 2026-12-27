@@ -1,11 +1,18 @@
-//! LumaCast's website, opened in the PC's own browser from the corner of the window.
+//! LumaCast's website and coffee link, opened in the PC's own browser. Both come from the sealed
+//! credit (credit.rs) only: a changed copy has neither.
 
-const SITE: &str = "https://hojokaiser.github.io/lumacast/";
-
-/// Opens a section of the website ("coffee", "download"). Takes a moment, so not for the UI thread.
+/// Opens the page (""), a section of it ("coffee", "download"), or the coffee link ("paypal").
+/// Takes a moment, so not for the UI thread.
 pub fn open(section: &str) {
     let section: String = section.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
-    let url = format!("{SITE}#{section}");
+    let url = match section.as_str() {
+        "paypal" => crate::credit::coffee().to_string(),
+        "" => crate::credit::page().to_string(),
+        _ => format!("{}#{section}", crate::credit::page()),
+    };
+    if !url.starts_with("https://") {
+        return;
+    }
     #[cfg(target_os = "linux")]
     let mut cmd = {
         let mut cmd = crate::sister::host("xdg-open");

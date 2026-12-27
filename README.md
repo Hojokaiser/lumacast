@@ -130,10 +130,22 @@ in lowercase: `lumacast`, app ID `io.github.lumacast.Lumacast`.
 
 ## License
 
-Licensed under either of [Apache License 2.0](LICENSE-APACHE) or [MIT](LICENSE-MIT), at your option.
+Licensed under the [GNU General Public License, version 3](LICENSE), with the credit terms in
+[NOTICE](NOTICE): the "Made with" credit stays, changed versions say so, and the names LumaCast
+and Hojokaiser are not for other products. Versions published before 27 December 2026 were
+MIT or Apache-2.0 and keep that licence.
 The Inter font has its [own license](apps/lumacast/ui/fonts/LICENSE-Inter.txt).
 
-The interface is made with Slint, used under its Royalty-free License:
+### The sealed credit
+
+`credit/credit.txt` holds the "Made with" words, the maker, the page behind the QR code and the
+coffee link. Its first line is a seal (RSA-4096 with SHA-512) that only the maker's private key
+can make; `credit/credit.key` is the public half. Both are built into the program, and LumaCast
+checks the seal when it starts, on Linux, Windows and Android. A copy whose file was changed only
+says "This copy was changed". The file comes with the source, so compiling needs no key: leave
+`credit/credit.txt` as it is. `credit/seal.py check` tells whether a copy is the maker's own.
+
+The interface is made with Slint, used under the GNU GPL, version 3:
 
 [![Made with Slint](https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-light.svg)](https://slint.dev)
 

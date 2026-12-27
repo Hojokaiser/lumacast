@@ -668,6 +668,16 @@ fn sync<T: Clone + 'static>(model: &VecModel<T>, items: Vec<T>) {
 
 /// Runs the app until the window closes.
 pub fn run(platform: Platform, config_path: PathBuf, media: Arc<dyn MediaBackend>) -> Result<()> {
+    // The credit must be as its maker sealed it; a changed copy only says so.
+    let Some(credit) = crate::credit::credit() else {
+        warn!("the credit file was changed: not starting");
+        eprintln!("LumaCast: {}. {}", crate::credit::CHANGED, crate::credit::CHANGED_DETAIL.replace('\n', " "));
+        let window = AppWindow::new()?;
+        window.set_changed_copy(crate::credit::CHANGED.into());
+        window.set_changed_detail(crate::credit::CHANGED_DETAIL.into());
+        window.run()?;
+        return Ok(());
+    };
     config::write_default_if_missing(&config_path);
     let cfg = config::load(&config_path).unwrap_or_else(|e| {
         warn!(error = format!("{e:#}"), "using default settings");
@@ -697,6 +707,10 @@ pub fn run(platform: Platform, config_path: PathBuf, media: Arc<dyn MediaBackend
     window.set_rows(ModelRc::from(rows.clone()));
     window.set_chips(ModelRc::from(chips.clone()));
     window.set_steps(ModelRc::from(steps.clone()));
+    window.set_qr(crate::credit::qr_image(&format!("{}#coffee", credit.page)));
+    window.set_credit_words(ModelRc::new(VecModel::from(credit.words.iter().map(|w| w.into()).collect::<Vec<slint::SharedString>>())));
+    window.set_credit_maker(credit.maker.as_str().into());
+    window.set_credit_page(credit.page.trim_start_matches("https://").trim_end_matches('/').into());
 
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build()?;
     let controller = Rc::new(Controller {
