@@ -10,6 +10,22 @@ pub mod engine;
 pub mod input;
 #[cfg(target_os = "linux")]
 pub mod linux_setup;
+
+/// Connects to the system D-Bus, driven by the tokio runtime that calls this.
+///
+/// zbus would otherwise start a helper thread for each connection. Here the connection's tasks
+/// run on the caller's runtime instead, and stop when the connection is dropped.
+#[cfg(target_os = "linux")]
+pub(crate) async fn system_bus() -> zbus::Result<zbus::Connection> {
+    let conn = zbus::connection::Builder::system()?.internal_executor(false).build().await?;
+    let executor = conn.executor().clone();
+    tokio::spawn(async move {
+        while !executor.is_empty() {
+            executor.tick().await;
+        }
+    });
+    Ok(conn)
+}
 pub mod media;
 #[cfg(target_os = "linux")]
 mod p2p_dbus;

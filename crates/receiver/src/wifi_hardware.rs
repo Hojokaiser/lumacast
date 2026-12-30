@@ -19,7 +19,7 @@ mod linux {
     use super::WifiHardware;
     use anyhow::{bail, Result};
     use zbus::zvariant::OwnedObjectPath;
-    use zbus::{Connection, Proxy};
+    use zbus::Proxy;
 
     const NM: &str = "org.freedesktop.NetworkManager";
     const TYPE_WIFI: u32 = 2;
@@ -39,7 +39,7 @@ mod linux {
 
     /// Reads the first Wi-Fi adapter. Fails without NetworkManager or a Wi-Fi adapter.
     pub async fn detect() -> Result<WifiHardware> {
-        let conn = Connection::system().await?;
+        let conn = crate::system_bus().await?;
         let nm = Proxy::new(&conn, NM, "/org/freedesktop/NetworkManager", NM).await?;
         let devices: Vec<OwnedObjectPath> = nm.call("GetDevices", &()).await?;
         let mut adapter = None;

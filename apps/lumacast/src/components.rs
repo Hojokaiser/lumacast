@@ -259,7 +259,8 @@ fn set(which: usize, f: impl FnOnce(&mut Part)) {
     show();
 }
 
-/// The About box opened: show the parts, and look for newer versions (at most every 10 min).
+/// The About box opened, or the start-up and daily check: show the parts, and look for newer
+/// versions (at most every 10 min).
 pub fn check() {
     let due = with_parts(|p| {
         p.lumacast.installed = Some(lumacast_receiver::VERSION.trim().to_string());

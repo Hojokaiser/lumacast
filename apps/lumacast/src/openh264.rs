@@ -129,6 +129,21 @@ fn dechunk(mut data: &[u8]) -> Result<Vec<u8>> {
 /// Cisco's library, loaded at run time (never linked: LumaCast must run without it).
 struct Library(*mut c_void);
 
+/// Releases the library after the decoder made from it is gone (`VideoDecoder` drops its
+/// decoder first, then this), so each cast and each version check unloads what it loaded.
+impl Drop for Library {
+    fn drop(&mut self) {
+        #[cfg(windows)]
+        // SAFETY: a module from LoadLibraryW, released once.
+        let _ = unsafe { windows::Win32::Foundation::FreeLibrary(windows::Win32::Foundation::HMODULE(self.0)) };
+        #[cfg(target_os = "linux")]
+        // SAFETY: a handle from dlopen, released once.
+        unsafe {
+            libc::dlclose(self.0);
+        }
+    }
+}
+
 impl Library {
     #[cfg(windows)]
     fn open_openh264() -> Result<Self> {

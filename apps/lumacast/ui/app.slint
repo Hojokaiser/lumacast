@@ -87,6 +87,7 @@ export component AppWindow inherits Window {
     in property <string> changed-copy;
     in property <string> changed-detail;
     in property <[ComponentItem]> components;
+    in property <bool> update-ready;
     callback component-clicked(int);
     callback show-about(bool);
     callback cancel-clicked();
@@ -196,6 +197,7 @@ export component AppWindow inherits Window {
             open-sister => { root.open-sister(); }
             open-website(section) => { root.open-website(section); }
             components: root.components;
+            update-ready: root.update-ready;
             component-clicked(i) => { root.component-clicked(i); }
             qr: root.qr;
             credit-words: root.credit-words;

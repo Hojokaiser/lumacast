@@ -17,7 +17,7 @@ use anyhow::{bail, Context, Result};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::tcp::OwnedReadHalf;
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{mpsc, oneshot, Mutex, Notify};
+use tokio::sync::{mpsc, oneshot, Notify};
 use tokio::task::JoinHandle;
 use tracing::{debug, info, warn};
 use wfd_core::{rtsp, AudioCodec, Event, State as SinkState, VideoMode, WfdSink};
@@ -174,7 +174,7 @@ async fn serve(
     info!(name = %cfg.receiver.name, port = mice::MICE_PORT, "waiting for Miracast sources");
     status(ready(&cfg, None));
 
-    let active: Arc<Mutex<Option<JoinHandle<()>>>> = Arc::default();
+    let mut active = Active::default();
     loop {
         let (stream, peer) = tokio::select! {
             accepted = listener.accept() => accepted?,
@@ -191,9 +191,7 @@ async fn serve(
                         });
                     status(ready(&cfg, last_error));
                 });
-                if let Some(old) = active.lock().await.replace(handle) {
-                    old.abort();
-                }
+                active.replace(handle);
                 continue;
             }
         };
@@ -214,8 +212,27 @@ async fn serve(
             status(ready(&cfg, last_error));
         });
         // 3.1.5.2: one connection at a time; the newest source wins (allowed by the spec).
-        if let Some(old) = active.lock().await.replace(handle) {
+        active.replace(handle);
+    }
+}
+
+/// The cast in progress. A newer cast ends it, and so does stopping the receiver: a task that
+/// is only let go would keep the cast, its picture and its ports alive on its own.
+#[derive(Default)]
+struct Active(Option<JoinHandle<()>>);
+
+impl Active {
+    fn replace(&mut self, cast: JoinHandle<()>) {
+        if let Some(old) = self.0.replace(cast) {
             old.abort();
+        }
+    }
+}
+
+impl Drop for Active {
+    fn drop(&mut self) {
+        if let Some(cast) = self.0.take() {
+            cast.abort();
         }
     }
 }

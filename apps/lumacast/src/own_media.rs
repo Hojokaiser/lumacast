@@ -51,6 +51,13 @@ impl Drop for Playing {
         if let Some(t) = self.thread.take() {
             let _ = t.join();
         }
+        // The cast's pictures and decoder are freed now; give that memory back to the system
+        // instead of keeping it for a cast that may never come.
+        #[cfg(all(target_os = "linux", target_env = "gnu"))]
+        // SAFETY: malloc_trim only returns already free memory to the system.
+        unsafe {
+            libc::malloc_trim(0);
+        }
     }
 }
 
@@ -290,8 +297,31 @@ impl AudioOut {
 struct AudioOut {
     format: (u32, u16),
     /// Sound goes to a writer thread: PulseAudio's write blocks, video must not wait for it.
-    queue: std::sync::mpsc::SyncSender<Vec<i16>>,
+    queue: Option<std::sync::mpsc::SyncSender<Vec<i16>>>,
     failed: Arc<AtomicBool>,
+    /// Tells the writer thread to stop at its next frame.
+    stopping: Arc<AtomicBool>,
+    /// The PulseAudio stream, or 0 once the writer thread has freed it.
+    stream: Arc<std::sync::Mutex<usize>>,
+}
+
+/// Ends the writer thread even when the sound output doesn't play: a write to a device that
+/// stays suspended waits forever, and each cast would leave a thread and a stream behind.
+#[cfg(not(windows))]
+impl Drop for AudioOut {
+    fn drop(&mut self) {
+        self.stopping.store(true, Ordering::Relaxed);
+        self.queue = None;
+        let stream = self.stream.lock().unwrap();
+        if *stream != 0 {
+            if let Some(api) = pulse::api() {
+                let mut code = 0;
+                // SAFETY: the stream is valid while the lock is held (the writer frees it under the
+                // same lock). Emptying it releases a write that waits for room.
+                unsafe { (api.flush)(*stream as *mut std::ffi::c_void, &mut code) };
+            }
+        }
+    }
 }
 
 #[cfg(not(windows))]
@@ -327,16 +357,24 @@ mod pulse {
     ) -> *mut c_void;
     pub type Write = unsafe extern "C" fn(*mut c_void, *const c_void, usize, *mut c_int) -> c_int;
     pub type Free = unsafe extern "C" fn(*mut c_void);
+    pub type Flush = unsafe extern "C" fn(*mut c_void, *mut c_int) -> c_int;
     pub type Strerror = unsafe extern "C" fn(c_int) -> *const c_char;
 
     pub struct Api {
         pub new: New,
         pub write: Write,
         pub free: Free,
+        pub flush: Flush,
         pub strerror: Strerror,
     }
 
-    pub fn load() -> Option<Api> {
+    /// Loaded once for the whole run; every cast after the first reuses it.
+    pub fn api() -> Option<&'static Api> {
+        static API: std::sync::OnceLock<Option<Api>> = std::sync::OnceLock::new();
+        API.get_or_init(load).as_ref()
+    }
+
+    fn load() -> Option<Api> {
         // SAFETY: dlopen/dlsym with NUL-terminated names; the signatures are pulse/simple.h's.
         unsafe {
             let lib = libc::dlopen(c"libpulse-simple.so.0".as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL);
@@ -348,6 +386,7 @@ mod pulse {
                 new: std::mem::transmute::<*mut c_void, New>(sym(c"pa_simple_new")?),
                 write: std::mem::transmute::<*mut c_void, Write>(sym(c"pa_simple_write")?),
                 free: std::mem::transmute::<*mut c_void, Free>(sym(c"pa_simple_free")?),
+                flush: std::mem::transmute::<*mut c_void, Flush>(sym(c"pa_simple_flush")?),
                 strerror: std::mem::transmute::<*mut c_void, Strerror>(sym(c"pa_strerror")?),
             })
         }
@@ -362,7 +401,7 @@ mod pulse {
 #[cfg(not(windows))]
 impl AudioOut {
     fn new(rate: u32, channels: u16, wait: Duration) -> Result<Self> {
-        let api = pulse::load().ok_or_else(|| anyhow::anyhow!("no PulseAudio or PipeWire (libpulse-simple.so.0)"))?;
+        let api = pulse::api().ok_or_else(|| anyhow::anyhow!("no PulseAudio or PipeWire (libpulse-simple.so.0)"))?;
         let spec = pulse::SampleSpec { format: 3, rate, channels: channels as u8 };
         // Keep about as much sound buffered as the latency setting, at least 40 ms.
         let bytes_per_ms = rate * u32::from(channels) * 2 / 1000;
@@ -392,23 +431,32 @@ impl AudioOut {
         let (queue, frames) = std::sync::mpsc::sync_channel::<Vec<i16>>(6);
         let failed = Arc::new(AtomicBool::new(false));
         let failing = failed.clone();
-        let stream = stream as usize;
+        let stopping = Arc::new(AtomicBool::new(false));
+        let stop = stopping.clone();
+        let raw = stream as usize;
+        let stream = Arc::new(std::sync::Mutex::new(raw));
+        let owned = stream.clone();
         std::thread::Builder::new().name("lumacast-sound".into()).spawn(move || {
-            let stream = stream as *mut std::ffi::c_void;
+            let raw = raw as *mut std::ffi::c_void;
             for samples in frames {
+                if stop.load(Ordering::Relaxed) {
+                    break;
+                }
                 let mut code = 0;
-                // SAFETY: valid stream; the buffer outlives the call.
-                let rc = unsafe { (api.write)(stream, samples.as_ptr().cast(), samples.len() * 2, &mut code) };
+                // SAFETY: valid stream (freed only below); the buffer outlives the call.
+                let rc = unsafe { (api.write)(raw, samples.as_ptr().cast(), samples.len() * 2, &mut code) };
                 if rc < 0 {
                     warn!(error = pulse::error(&api, code), "sound stopped");
                     failing.store(true, Ordering::Relaxed);
                     break;
                 }
             }
-            // SAFETY: freed once, after the last write.
-            unsafe { (api.free)(stream) };
+            let mut stream = owned.lock().unwrap();
+            // SAFETY: freed once, after the last write, under the lock `AudioOut::drop` uses.
+            unsafe { (api.free)(raw) };
+            *stream = 0;
         })?;
-        Ok(Self { format: (rate, channels), queue, failed })
+        Ok(Self { format: (rate, channels), queue: Some(queue), failed, stopping, stream })
     }
 
     fn play(&mut self, samples: &[i16]) -> Result<()> {
@@ -416,7 +464,9 @@ impl AudioOut {
             anyhow::bail!("the sound output closed");
         }
         // Full: the sound card is behind. Drop this frame to keep the delay short.
-        let _ = self.queue.try_send(samples.to_vec());
+        if let Some(queue) = &self.queue {
+            let _ = queue.try_send(samples.to_vec());
+        }
         Ok(())
     }
 }

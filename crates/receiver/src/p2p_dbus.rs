@@ -53,7 +53,7 @@ struct Listen {
 
 impl P2pAdvertiser {
     pub async fn start(cfg: &Config, plan: AdvertisePlan) -> Result<Self> {
-        let conn = Connection::system().await.context("connecting to the system D-Bus")?;
+        let conn = crate::system_bus().await.context("connecting to the system D-Bus")?;
         let interface = cfg.wifi.interface.clone();
         let listen = Listen {
             period_ms: i32::try_from(cfg.wifi.listen_period_ms)?,

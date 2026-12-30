@@ -983,6 +983,8 @@ export component OnePage inherits Rectangle {
     // The website: "coffee" or "download" section.
     callback open-website(string);
     in property <[ComponentItem]> components;
+    // A part has a newer version: a small dot on the info icon, nothing more.
+    in property <bool> update-ready;
     callback component-clicked(int);
     callback fullscreen();
     // From the sealed credit: the QR code to the page's coffee section, and the credit itself.
@@ -1111,11 +1113,25 @@ export component OnePage inherits Rectangle {
                 }
                 VerticalLayout {
                     alignment: center;
-                    Image {
-                        source: @image-url("icons/info.svg");
+                    Rectangle {
                         width: 1.3rem;
                         height: 1.3rem;
-                        colorize: Theme.muted;
+                        Image {
+                            source: @image-url("icons/info.svg");
+                            width: 100%;
+                            height: 100%;
+                            colorize: Theme.muted;
+                        }
+                        if root.update-ready: Rectangle {
+                            x: parent.width - self.width * 0.7;
+                            y: -self.height * 0.3;
+                            width: 0.5rem;
+                            height: self.width;
+                            border-radius: self.width / 2;
+                            background: Theme.accent;
+                            accessible-role: text;
+                            accessible-label: "An update is available";
+                        }
                     }
                 }
             }

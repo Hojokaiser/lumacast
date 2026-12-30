@@ -35,8 +35,19 @@ fn with_controller(f: impl FnOnce(&Rc<Controller>)) {
 
 /// A frame sink that hands frames to the UI thread.
 pub fn frame_sink() -> FrameSink {
-    Arc::new(|buffer| {
-        let _ = slint::invoke_from_event_loop(move || with_controller(|c| c.show_frame(buffer)));
+    // Only the newest picture waits for the window. One that arrives before the window took the
+    // last replaces it, so a busy, hidden or slow window never lets pictures pile up in memory.
+    let next: Arc<Mutex<Option<SharedPixelBuffer<Rgba8Pixel>>>> = Arc::default();
+    Arc::new(move |buffer| {
+        if next.lock().unwrap().replace(buffer).is_none() {
+            let next = next.clone();
+            let _ = slint::invoke_from_event_loop(move || {
+                let buffer = next.lock().unwrap().take();
+                if let Some(buffer) = buffer {
+                    with_controller(|c| c.show_frame(buffer));
+                }
+            });
+        }
     })
 }
 
@@ -95,6 +106,7 @@ pub fn report_adapters(adapters: Vec<lumacast_receiver::adapters::Adapter>) {
 pub fn show_components(items: Vec<crate::components::Item>) {
     let _ = slint::invoke_from_event_loop(move || {
         with_controller(|c| {
+            c.window.set_update_ready(items.iter().any(|i| !i.busy && !i.action.is_empty()));
             let model: Vec<crate::ComponentItem> = items
                 .into_iter()
                 .map(|i| crate::ComponentItem {
@@ -744,6 +756,15 @@ pub fn run(platform: Platform, config_path: PathBuf, media: Arc<dyn MediaBackend
     if fullscreen {
         window.window().set_fullscreen(true);
     }
+    // Look for newer parts shortly after starting, then once a day. Nothing pops up: when a part
+    // has an update, a small dot appears on the info icon next to the version.
+    #[cfg(any(target_os = "linux", windows))]
+    let _updates = {
+        Timer::single_shot(Duration::from_secs(20), crate::components::check);
+        let daily = Timer::default();
+        daily.start(TimerMode::Repeated, Duration::from_secs(24 * 60 * 60), crate::components::check);
+        daily
+    };
     #[cfg(feature = "screenshots")]
     if let Some(dir) = std::env::var_os("LUMACAST_SCREENSHOTS") {
         tour::start(controller.clone(), PathBuf::from(dir));
