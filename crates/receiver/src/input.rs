@@ -8,7 +8,7 @@
 
 use std::sync::Mutex;
 
-use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::mpsc::Sender;
 use uibc::{GenericEvent, HidType, HidUsage, KeyboardState};
 
 /// Something the user did in LumaCast's window while it shows a cast.
@@ -31,11 +31,21 @@ pub enum MouseButton {
     Middle,
 }
 
-static SINK: Mutex<Option<UnboundedSender<InputEvent>>> = Mutex::new(None);
+/// Input waiting for a source that takes it slowly.
+pub(crate) const QUEUE: usize = 256;
+
+static SINK: Mutex<Option<Sender<InputEvent>>> = Mutex::new(None);
 
 /// Sends input to the casting PC; false when no PC accepts it (no cast, or control is off).
 pub fn send(event: InputEvent) -> bool {
-    SINK.lock().unwrap().as_ref().is_some_and(|tx| tx.send(event).is_ok())
+    SINK.lock().unwrap().as_ref().is_some_and(|tx| {
+        // When the source falls behind, skip pointer moves (the next one replaces them) but keep
+        // room for keys and buttons: a lost release would leave a key held down over there.
+        if matches!(event, InputEvent::Move { .. }) && tx.capacity() < QUEUE / 2 {
+            return !tx.is_closed();
+        }
+        tx.try_send(event).is_ok()
+    })
 }
 
 /// Whether a casting PC takes keyboard and mouse input right now.
@@ -43,7 +53,7 @@ pub fn active() -> bool {
     SINK.lock().unwrap().as_ref().is_some_and(|tx| !tx.is_closed())
 }
 
-pub(crate) fn set_sink(tx: Option<UnboundedSender<InputEvent>>) {
+pub(crate) fn set_sink(tx: Option<Sender<InputEvent>>) {
     *SINK.lock().unwrap() = tx;
 }
 

@@ -42,6 +42,9 @@ modules:
       env:
         CARGO_HOME: /run/build/lumacast/cargo
         CARGO_NET_OFFLINE: 'true'
+        # Smaller: no unwinding tables (a crash ends the program anyway), compact relocations,
+        # and identical functions kept once.
+        RUSTFLAGS: -C force-unwind-tables=no -C link-arg=-Wl,-z,pack-relative-relocs -C link-arg=-Wl,--icf=all
     build-commands:
       - cargo --offline fetch --manifest-path Cargo.toml --verbose
       # The TV-style app (shared UI with the Android TV APK), plus the headless receiver.

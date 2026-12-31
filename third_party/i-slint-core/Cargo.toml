@@ -103,10 +103,7 @@ std = [
     "i-slint-common/markdown",
     "taffy/std",
 ]
-svg = [
-    "dep:resvg",
-    "i-slint-common/svg-text",
-]
+svg = ["dep:resvg"]
 system-tray = [
     "dep:ksni",
     "dep:async-channel",
@@ -204,10 +201,7 @@ default-features = false
 
 [dependencies.image]
 version = "0.25.10"
-features = [
-    "png",
-    "jpeg",
-]
+features = ["png"]
 optional = true
 default-features = false
 
@@ -263,11 +257,7 @@ package = "raw-window-handle"
 
 [dependencies.resvg]
 version = "0.49.0"
-features = [
-    "text",
-    "raster-images",
-    "svgz",
-]
+features = []
 optional = true
 default-features = false
 

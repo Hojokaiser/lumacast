@@ -239,7 +239,7 @@ pub fn follow_phone_state() {
 pub fn cast_from(source: lumacast_receiver::DirectSource) {
     let _ = slint::invoke_from_event_loop(move || {
         with_controller(|c| {
-            if let Some(engine) = c.engine.lock().unwrap().as_ref() {
+            if let Some(engine) = c.engine.borrow().as_ref() {
                 engine.cast_from(source);
             }
         })
@@ -263,11 +263,13 @@ struct Controller {
     platform: Platform,
     state: RefCell<UiState>,
     rt: tokio::runtime::Runtime,
-    engine: Arc<Mutex<Option<Engine>>>,
+    engine: RefCell<Option<Engine>>,
     media: Arc<dyn MediaBackend>,
     config_path: PathBuf,
     overlay_timer: Timer,
     toast_timer: Timer,
+    /// A picture that came before the cast was on screen.
+    early: RefCell<Option<SharedPixelBuffer<Rgba8Pixel>>>,
     trimmer: RefCell<Trimmer>,
     /// Window size before it took the picture's shape, and the shape it has now.
     fitted: Cell<Option<(slint::LogicalSize, f32)>>,
@@ -287,23 +289,14 @@ impl Controller {
     fn start_engine(&self) {
         let cfg = Arc::new(self.state.borrow().cfg.clone());
         let _guard = self.rt.enter();
-        let engine = Engine::start(cfg, self.media.clone(), status_fn());
-        *self.engine.lock().unwrap() = Some(engine);
+        *self.engine.borrow_mut() = Some(Engine::start(cfg, self.media.clone(), status_fn()));
     }
 
     fn restart_engine(&self) {
         info!("applying new settings");
-        let old = self.engine.lock().unwrap().take();
-        let slot = self.engine.clone();
-        let cfg = Arc::new(self.state.borrow().cfg.clone());
-        let media = self.media.clone();
-        self.rt.spawn(async move {
-            if let Some(engine) = old {
-                engine.stop().await;
-            }
-            let engine = Engine::start(cfg, media, status_fn());
-            *slot.lock().unwrap() = Some(engine);
-        });
+        if let Some(engine) = self.engine.borrow().as_ref() {
+            engine.apply(Arc::new(self.state.borrow().cfg.clone()));
+        }
     }
 
     fn on_status(self: &Rc<Self>, status: Status) {
@@ -320,6 +313,11 @@ impl Controller {
         }
         self.run_effects(fx);
         self.render();
+        if let Some(picture) = self.early.take() {
+            if self.state.borrow().screen == Screen::Casting {
+                self.show_frame(picture);
+            }
+        }
     }
 
     /// Sends a mouse event to the casting PC, at the point of the picture under the mouse.
@@ -347,6 +345,10 @@ impl Controller {
             (s.screen, s.cfg.video.picture)
         };
         if screen != Screen::Casting {
+            // The first picture can overtake the news that the cast has started.
+            if screen == Screen::Connecting {
+                *self.early.borrow_mut() = Some(buffer);
+            }
             return;
         }
         let (width, height) = (buffer.width(), buffer.height());
@@ -467,7 +469,7 @@ impl Controller {
                 }
                 Effect::Restart => self.restart_engine(),
                 Effect::Disconnect => {
-                    if let Some(engine) = self.engine.lock().unwrap().as_ref() {
+                    if let Some(engine) = self.engine.borrow().as_ref() {
                         engine.disconnect();
                     }
                 }
@@ -741,11 +743,12 @@ pub fn run(platform: Platform, config_path: PathBuf, media: Arc<dyn MediaBackend
         platform,
         state: RefCell::new(UiState::new(platform, cfg, device)),
         rt,
-        engine: Arc::default(),
+        engine: RefCell::default(),
         media,
         config_path,
         overlay_timer: Timer::default(),
         toast_timer: Timer::default(),
+        early: RefCell::default(),
         trimmer: RefCell::default(),
         fitted: Cell::new(None),
         shown: Cell::new(None),
@@ -776,6 +779,21 @@ pub fn run(platform: Platform, config_path: PathBuf, media: Arc<dyn MediaBackend
         daily.start(TimerMode::Repeated, Duration::from_secs(24 * 60 * 60), crate::components::check);
         daily
     };
+    // The address on the page follows the PC from one network to another.
+    let network = Timer::default();
+    network.start(TimerMode::Repeated, Duration::from_secs(10), || {
+        with_controller(|c| {
+            let address = discovery::default_route_ipv4().map(|ip| ip.to_string());
+            if c.state.borrow().screen != Screen::Casting && c.state.borrow().device.address != address {
+                {
+                    let mut s = c.state.borrow_mut();
+                    s.device.address = address;
+                    s.device.link = link_label();
+                }
+                c.render();
+            }
+        })
+    });
     #[cfg(feature = "screenshots")]
     if let Some(dir) = std::env::var_os("LUMACAST_SCREENSHOTS") {
         tour::start(controller.clone(), PathBuf::from(dir));
@@ -788,7 +806,7 @@ pub fn run(platform: Platform, config_path: PathBuf, media: Arc<dyn MediaBackend
     // Stop receiving and withdraw the announcement. If something (say a sound server that doesn't
     // answer) still holds on after a few seconds, leave anyway: a closed window must mean a
     // closed LumaCast, with nothing left running in the background.
-    let engine = controller.engine.lock().unwrap().take();
+    let engine = controller.engine.borrow_mut().take();
     if let Some(engine) = engine {
         let stopped = controller.rt.block_on(async { tokio::time::timeout(Duration::from_secs(3), engine.stop()).await });
         if stopped.is_err() {

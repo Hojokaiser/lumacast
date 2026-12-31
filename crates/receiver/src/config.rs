@@ -8,7 +8,7 @@ use wfd_core::{SinkConfig, VideoLimits};
 use wifi_config::RadioSettings;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct Config {
     pub receiver: Receiver,
     pub video: Video,
@@ -20,7 +20,7 @@ pub struct Config {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct Ui {
     /// Start full screen (always full screen on Android TV).
     pub fullscreen: bool,
@@ -56,7 +56,7 @@ impl Default for Ui {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct Receiver {
     /// Name shown in the Windows "Cast" / Win+K list.
     pub name: String,
@@ -123,7 +123,7 @@ pub enum Picture {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct Video {
     pub max_resolution: Resolution,
     pub picture: Picture,
@@ -152,7 +152,7 @@ impl Default for Video {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct Audio {
     pub enabled: bool,
     pub sink: String,
@@ -165,7 +165,7 @@ impl Default for Audio {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct Input {
     /// Offer keyboard/mouse control of the PC from the receiver (UIBC).
     pub uibc: bool,
@@ -178,7 +178,7 @@ impl Default for Input {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct Network {
     /// Accept Miracast over Infrastructure (streams over the LAN, Wi-Fi stays connected).
     pub mice: bool,
@@ -194,7 +194,7 @@ impl Default for Network {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct Wifi {
     /// Advertise over Wi-Fi P2P so Windows lists the receiver in Win+K
     /// (Linux: wpa_supplicant started with `-u`; Windows: the PC's Wi-Fi Direct; Android TV: the helper).
@@ -329,7 +329,11 @@ impl Config {
             std::fs::create_dir_all(dir)?;
         }
         let text = format!("# LumaCast configuration\n\n{}", toml::to_string_pretty(self)?);
-        std::fs::write(path, text).with_context(|| format!("writing {}", path.display()))
+        // Written beside it, then swapped in: a full disk or a power cut can't leave half a file.
+        let new = path.with_extension("toml.new");
+        std::fs::write(&new, text)
+            .and_then(|()| std::fs::rename(&new, path))
+            .with_context(|| format!("writing {}", path.display()))
     }
 }
 
@@ -344,7 +348,10 @@ pub fn load(path: &Path) -> Result<Config> {
     if is_old_default(&cfg.receiver.name) {
         cfg.receiver.name = default_name();
     }
-    cfg.wifi.radio.validate().context("invalid [wifi.radio] settings")?;
+    if let Err(e) = cfg.wifi.radio.validate() {
+        warn!(error = %e, "invalid [wifi.radio] settings, using the default ones");
+        cfg.wifi.radio = RadioSettings::default();
+    }
     Ok(cfg)
 }
 

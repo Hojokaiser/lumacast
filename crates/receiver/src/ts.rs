@@ -3,7 +3,7 @@
 //! Used where GStreamer isn't available (Android): RTP packets in, H.264 access units
 //! and AAC (ADTS) frames out, ready for a hardware decoder.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 const TS_PACKET: usize = 188;
 
@@ -59,6 +59,40 @@ pub struct Demuxer {
     pmt_pid: Option<u16>,
     streams: HashMap<u16, StreamKind>,
     pending: HashMap<u16, Pes>,
+    /// Streams that pad in the middle of a frame, so padding doesn't mark its end.
+    pads_anywhere: HashSet<u16>,
+    /// The stream whose frame was just finished by its padding.
+    finished: Option<u16>,
+}
+
+/// More than this in one frame is a broken stream, not a picture.
+const MAX_FRAME: usize = 8 * 1024 * 1024;
+
+/// Whether an adaptation field (`p[4..]` of a TS packet) has padding. Only the last packet of a
+/// frame is padded, so the frame can be shown at once instead of when the next one starts: on a
+/// still desktop that is not before the next change.
+fn is_padded(p: &[u8]) -> bool {
+    let len = p[4] as usize;
+    if len == 0 {
+        return true; // a single byte of padding
+    }
+    let flags = p[5];
+    let mut used = 1;
+    if flags & 0x10 != 0 {
+        used += 6; // PCR
+    }
+    if flags & 0x08 != 0 {
+        used += 6; // OPCR
+    }
+    if flags & 0x04 != 0 {
+        used += 1; // splice countdown
+    }
+    for extra in [0x02, 0x01] {
+        if flags & extra != 0 {
+            used += 1 + p.get(4 + 1 + used).map_or(0, |n| *n as usize);
+        }
+    }
+    len > used
 }
 
 impl Demuxer {
@@ -108,7 +142,8 @@ impl Demuxer {
                 self.parse_pmt(payload);
             }
         } else if let Some(kind) = self.streams.get(&pid).copied() {
-            self.pes(pid, kind, start, payload, out);
+            let last = afc & 0x2 != 0 && is_padded(p);
+            self.pes(pid, kind, start, last, payload, out);
         }
     }
 
@@ -159,7 +194,8 @@ impl Demuxer {
         }
     }
 
-    fn pes(&mut self, pid: u16, kind: StreamKind, start: bool, payload: &[u8], out: &mut Vec<Frame>) {
+    fn pes(&mut self, pid: u16, kind: StreamKind, start: bool, last: bool, payload: &[u8], out: &mut Vec<Frame>) {
+        let last = last && kind == StreamKind::H264 && !self.pads_anywhere.contains(&pid);
         if start {
             if let Some(done) = self.pending.remove(&pid) {
                 if !done.data.is_empty() {
@@ -186,17 +222,34 @@ impl Demuxer {
             let expected = (pes_len > 0).then(|| pes_len.saturating_sub(3 + header_len));
             let mut pes = Pes { kind, pts_us, expected, data: Vec::with_capacity(expected.unwrap_or(64 * 1024)) };
             pes.data.extend_from_slice(&payload[body_start..]);
-            self.finish_or_keep(pid, pes, out);
-        } else if let Some(mut pes) = self.pending.remove(&pid) {
+            self.finish_or_keep(pid, pes, last, out);
+        } else if let Some(pes) = self.pending.get_mut(&pid) {
             pes.data.extend_from_slice(payload);
-            self.finish_or_keep(pid, pes, out);
+            let done = pes.expected.map_or(last, |n| pes.data.len() >= n);
+            if done || pes.data.len() > MAX_FRAME {
+                if let Some(pes) = self.pending.remove(&pid) {
+                    if done {
+                        self.finish_or_keep(pid, pes, last, out);
+                    }
+                }
+            }
+        } else if self.finished == Some(pid) {
+            // More of a frame that looked finished: this source pads anywhere.
+            self.pads_anywhere.insert(pid);
         }
     }
 
-    fn finish_or_keep(&mut self, pid: u16, mut pes: Pes, out: &mut Vec<Frame>) {
+    fn finish_or_keep(&mut self, pid: u16, mut pes: Pes, last: bool, out: &mut Vec<Frame>) {
+        if self.finished == Some(pid) {
+            self.finished = None;
+        }
         match pes.expected {
             Some(n) if pes.data.len() >= n => {
                 pes.data.truncate(n);
+                out.push(Frame { kind: pes.kind, pts_us: pes.pts_us, data: pes.data });
+            }
+            None if last => {
+                self.finished = Some(pid);
                 out.push(Frame { kind: pes.kind, pts_us: pes.pts_us, data: pes.data });
             }
             _ => {
@@ -288,18 +341,46 @@ mod tests {
         stream.extend(ts(0x1011, true, &video_pes[..184]));
         stream.extend(ts(0x1011, false, &video_pes[184..]));
         stream.extend(ts(0x1100, true, &audio_pes));
-        // Next video PES start flushes the previous (unbounded) one.
-        stream.extend(ts(0x1011, true, &pes(0xE0, 93_000, &[0, 0, 0, 1], false)));
+        // A frame that fills its packets exactly ends when the next one starts.
+        let full = pes(0xE0, 93_000, &[7; 170], false);
+        assert_eq!(full.len(), 184);
+        stream.extend(ts(0x1011, true, &full));
+        stream.extend(ts(0x1011, true, &pes(0xE0, 96_000, &[0, 0, 0, 1], false)));
 
         let mut d = Demuxer::new();
         let mut frames = Vec::new();
         for chunk in stream.chunks(TS_PACKET * 7) {
             frames.extend(d.push_rtp(&rtp(chunk)));
         }
-        assert_eq!(frames.len(), 2);
-        assert_eq!(frames[0], Frame { kind: StreamKind::Aac, pts_us: 500_000, data: vec![0xFF, 0xF1, 1, 2, 3] });
-        assert_eq!(frames[1].kind, StreamKind::H264);
-        assert_eq!(frames[1].pts_us, 1_000_000);
-        assert_eq!(frames[1].data, video);
+        assert_eq!(frames.len(), 4);
+        // Complete with its last packet, before anything else arrives.
+        assert_eq!(frames[0], Frame { kind: StreamKind::H264, pts_us: 1_000_000, data: video });
+        assert_eq!(frames[1], Frame { kind: StreamKind::Aac, pts_us: 500_000, data: vec![0xFF, 0xF1, 1, 2, 3] });
+        assert_eq!(frames[2].data, [7; 170]);
+        assert_eq!(frames[3].data, [0, 0, 0, 1]);
+    }
+
+    #[test]
+    fn padding_is_told_from_a_clock_reference() {
+        let field = |len: u8, flags: u8| [&[0x47, 0, 0, 0x30, len, flags][..], &[0; 182]].concat();
+        assert!(!is_padded(&field(7, 0x10)), "just a PCR");
+        assert!(is_padded(&field(9, 0x10)));
+        assert!(!is_padded(&field(1, 0x40)), "just flags");
+        assert!(is_padded(&field(2, 0)) && is_padded(&field(0, 0)));
+    }
+
+    #[test]
+    fn a_source_that_pads_in_the_middle_is_noticed() {
+        let mut d = Demuxer::new();
+        d.streams.insert(0x1011, StreamKind::H264);
+        let frame = |d: &mut Demuxer, pts| {
+            let whole = pes(0xE0, pts, &[5; 60], false);
+            let mut out = d.push_ts(&ts(0x1011, true, &whole[..40]));
+            out.extend(d.push_ts(&ts(0x1011, false, &whole[40..])));
+            out
+        };
+        assert_eq!(frame(&mut d, 0)[0].data.len(), 26, "the first frame is cut");
+        assert!(frame(&mut d, 1).is_empty());
+        assert_eq!(frame(&mut d, 2)[0].data, [5; 60], "from then on they are whole");
     }
 }

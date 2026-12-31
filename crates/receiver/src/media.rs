@@ -29,6 +29,11 @@ pub trait MediaSession: Send {
     fn needs_key_frame(&self) -> bool {
         false
     }
+
+    /// Why playback can't go on, once it has failed. Asked about twice a second.
+    fn failed(&self) -> Option<String> {
+        None
+    }
 }
 
 /// Plays the stream with the `gst-launch-1.0` command-line tool.

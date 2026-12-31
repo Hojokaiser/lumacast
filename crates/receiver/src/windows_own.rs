@@ -176,7 +176,7 @@ struct Running {
     publisher: WiFiDirectAdvertisementPublisher,
     _listener: WiFiDirectConnectionListener,
     _provider: Provider,
-    _devices: Arc<Mutex<Vec<WiFiDirectDevice>>>,
+    _device: Arc<Mutex<Option<WiFiDirectDevice>>>,
 }
 
 impl Drop for Running {
@@ -213,9 +213,10 @@ fn setup(direct: UnboundedSender<DirectSource>) -> Result<Running> {
         bail!("Windows' Miracast provider refused sink mode");
     }
 
-    let devices: Arc<Mutex<Vec<WiFiDirectDevice>>> = Arc::default();
+    // The phone connected now; letting go of it closes its connection.
+    let device: Arc<Mutex<Option<WiFiDirectDevice>>> = Arc::default();
     let listener = WiFiDirectConnectionListener::new()?;
-    let kept = devices.clone();
+    let kept = device.clone();
     listener.ConnectionRequested(&TypedEventHandler::new(
         move |_, args: windows::core::Ref<'_, WiFiDirectConnectionRequestedEventArgs>| {
             let Some(args) = args.as_ref() else { return Ok(()) };
@@ -227,7 +228,7 @@ fn setup(direct: UnboundedSender<DirectSource>) -> Result<Running> {
             std::thread::spawn(move || match accept(&id, &name) {
                 Ok((device, ip)) => {
                     info!(source = %name, %ip, "own receiver: Wi-Fi Direct connected");
-                    kept.lock().unwrap_or_else(|e| e.into_inner()).push(device);
+                    *kept.lock().unwrap_or_else(|e| e.into_inner()) = Some(device);
                     let _ = direct.send(DirectSource { name, rtsp: SocketAddr::new(ip, RTSP_PORT) });
                 }
                 Err(e) => warn!(source = %name, error = format!("{e:#}"), "own receiver: connection failed"),
@@ -236,7 +237,7 @@ fn setup(direct: UnboundedSender<DirectSource>) -> Result<Running> {
         },
     ))?;
     info!("own receiver: ready, phones should list this PC now");
-    Ok(Running { publisher, _listener: listener, _provider: provider, _devices: devices })
+    Ok(Running { publisher, _listener: listener, _provider: provider, _device: device })
 }
 
 fn accept(id: &HSTRING, name: &str) -> Result<(WiFiDirectDevice, IpAddr)> {

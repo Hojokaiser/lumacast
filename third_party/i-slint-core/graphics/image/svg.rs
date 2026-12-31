@@ -102,6 +102,7 @@ impl ParsedSVG {
 /// SVG text resolution would be moot.
 #[cfg(all(
     feature = "shared-parley",
+    feature = "image-default-formats", // LumaCast: SVG text only with the full set of formats
     any(not(target_arch = "wasm32"), target_os = "emscripten", feature = "image-decoders")
 ))]
 fn svg_options() -> usvg::Options<'static> {
@@ -130,7 +131,7 @@ fn svg_options() -> usvg::Options<'static> {
 }
 
 #[cfg(all(
-    not(feature = "shared-parley"),
+    not(all(feature = "shared-parley", feature = "image-default-formats")), // LumaCast
     any(not(target_arch = "wasm32"), target_os = "emscripten", feature = "image-decoders")
 ))]
 fn svg_options() -> usvg::Options<'static> {

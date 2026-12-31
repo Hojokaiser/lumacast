@@ -43,20 +43,37 @@ const P2P_ROUTE_METRIC: i64 = 30000;
 /// WFD control port when the phone doesn't say.
 const DEFAULT_RTSP_PORT: u16 = 7236;
 
+/// NetworkManager's active connection to a phone, so it can be closed when LumaCast stops.
+pub(crate) type ActivePhone = Arc<StdMutex<Option<OwnedObjectPath>>>;
+
+/// Closes the Wi-Fi Direct connection to a phone, if there is one.
+pub(crate) async fn disconnect(conn: &Connection, phone: &ActivePhone) {
+    let active = phone.lock().unwrap().take();
+    let Some(active) = active else { return };
+    match Proxy::new(conn, NM, NM_PATH, NM).await {
+        Ok(nm) => {
+            if let Err(e) = nm.call_method("DeactivateConnection", &(&active,)).await {
+                debug!(%e, "closing the Wi-Fi Direct connection");
+            }
+        }
+        Err(e) => debug!(%e, "NetworkManager"),
+    }
+}
+
 /// Answers phones until aborted. Retries when NetworkManager or wpa_supplicant go away.
 ///
 /// NetworkManager clears wpa_supplicant's WFD IEs whenever a Wi-Fi Direct connection ends
 /// or fails, which hides this PC from phones; `readvertise` asks `p2p_dbus` to put them back.
-pub(crate) async fn accept(conn: Connection, wfd_ies: Vec<u8>, readvertise: Arc<Notify>) {
+pub(crate) async fn accept(conn: Connection, wfd_ies: Vec<u8>, readvertise: Arc<Notify>, active: ActivePhone) {
     loop {
-        if let Err(e) = run(&conn, &wfd_ies, &readvertise).await {
+        if let Err(e) = run(&conn, &wfd_ies, &readvertise, &active).await {
             warn!(error = format!("{e:#}"), "phones can't cast over Wi-Fi Direct right now");
         }
         tokio::time::sleep(Duration::from_secs(30)).await;
     }
 }
 
-async fn run(conn: &Connection, wfd_ies: &[u8], readvertise: &Arc<Notify>) -> Result<()> {
+async fn run(conn: &Connection, wfd_ies: &[u8], readvertise: &Arc<Notify>, active: &ActivePhone) -> Result<()> {
     let device = nm_p2p_device(conn).await?;
     let p2p: Proxy<'static> = Proxy::new(conn, NM, device.clone(), NM_P2P_DEVICE).await?;
     let mut go = crate::p2p_dbus::signal_stream(conn, "GONegotiationRequest").await?;
@@ -65,10 +82,13 @@ async fn run(conn: &Connection, wfd_ies: &[u8], readvertise: &Arc<Notify>) -> Re
     let mut find = tokio::time::interval(Duration::from_secs(540));
     // The phone being connected right now.
     let connecting: Arc<StdMutex<Option<(String, Instant)>>> = Arc::default();
+    // Ends with this function, so nothing goes on answering phones after LumaCast stopped.
+    let mut tasks = tokio::task::JoinSet::new();
     info!("ready for phones over Wi-Fi Direct (NetworkManager)");
 
     loop {
         let peer = tokio::select! {
+            Some(_) = tasks.join_next() => continue,
             _ = find.tick() => {
                 start_find(&p2p).await;
                 continue;
@@ -109,11 +129,23 @@ async fn run(conn: &Connection, wfd_ies: &[u8], readvertise: &Arc<Notify>) -> Re
         let (conn, device, p2p, wfd_ies) = (conn.clone(), device.clone(), p2p.clone(), wfd_ies.to_vec());
         let readvertise = readvertise.clone();
         let connecting = connecting.clone();
-        tokio::spawn(async move {
-            match connect(&conn, &device, &p2p, &wfd_ies, &phone).await {
+        let kept = active.clone();
+        tasks.spawn(async move {
+            match connect(&conn, &device, &p2p, &wfd_ies, &phone, &kept).await {
                 Ok(active) => {
-                    // Advertise again once the cast ends.
-                    wait_deactivated(&active).await;
+                    // Advertise again once the cast ends. Phones normally close the connection
+                    // themselves; one that doesn't would keep the adapter busy for the next.
+                    let closed = wait_deactivated(&active);
+                    tokio::pin!(closed);
+                    tokio::select! {
+                        () = &mut closed => {}
+                        () = discovery::DIRECT_ENDED.notified() => {
+                            if tokio::time::timeout(Duration::from_secs(4), &mut closed).await.is_err() {
+                                disconnect(&conn, &kept).await;
+                            }
+                        }
+                    }
+                    kept.lock().unwrap().take();
                     info!(name = %phone.name, "Wi-Fi Direct connection ended");
                 }
                 Err(e) => warn!(name = %phone.name, error = format!("{e:#}"), "phone couldn't connect"),
@@ -221,6 +253,7 @@ async fn connect(
     p2p: &Proxy<'static>,
     wfd_ies: &[u8],
     phone: &Phone,
+    kept: &ActivePhone,
 ) -> Result<Proxy<'static>> {
     // The phone is searching right now, so NetworkManager sees it within a few seconds.
     let mut peer = nm_peer(conn, p2p, &phone.mac).await?;
@@ -264,14 +297,13 @@ async fn connect(
         .call("AddAndActivateConnection2", &(settings, device, &peer, options))
         .await
         .context("NetworkManager refused the Wi-Fi Direct connection")?;
+    *kept.lock().unwrap() = Some(active.clone());
     info!(name = %phone.name, "forming the Wi-Fi Direct group");
 
-    let result = hand_over(conn, device, active.clone(), &mut started, phone).await;
+    let result = hand_over(conn, device, active, &mut started, phone).await;
     if result.is_err() {
         // Don't leave a half-made group behind: the adapter supports only one.
-        if let Err(e) = nm.call_method("DeactivateConnection", &(&active,)).await {
-            debug!(%e, "deactivating the failed Wi-Fi Direct connection");
-        }
+        disconnect(conn, kept).await;
     }
     result
 }

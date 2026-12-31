@@ -31,7 +31,7 @@ lumacast-pixels = { path = "crates/pixels" }
 anyhow = "1"
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }
-toml = "0.8"
+toml = "1"
 clap = { version = "4", features = ["derive"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "process", "sync", "signal", "time"] }
 tracing = "0.1"
@@ -40,9 +40,10 @@ mdns-sd = "0.11"
 uuid = { version = "1", features = ["v5"] }
 gethostname = "0.5"
 
-# Slint's core without the built-in word-splitting dictionaries (see third_party/README.md).
+# Two libraries without the parts LumaCast never uses (see third_party/README.md).
 [patch.crates-io]
 i-slint-core = { path = "third_party/i-slint-core" }
+symphonia-core = { path = "third_party/symphonia-core" }
 
 [profile.dev]
 # Line numbers in crash reports, but no full debugger data: keeps the build folder small.

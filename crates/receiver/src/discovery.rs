@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 use std::sync::OnceLock;
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use mdns_sd::{ServiceDaemon, ServiceInfo};
@@ -15,24 +16,102 @@ use tracing::{info, warn};
 
 use crate::config::Config;
 
+/// Keeps the receiver visible until it is shut down or dropped.
 pub struct Advertiser {
-    _mdns: Option<ServiceDaemon>,
+    mdns: Option<Mdns>,
     #[cfg(target_os = "linux")]
-    p2p: Option<crate::p2p_dbus::P2pAdvertiser>,
-    #[cfg(windows)]
-    p2p: Option<crate::p2p_windows::P2pAdvertiser>,
+    p2p: Option<P2pTask>,
 }
 
 impl Advertiser {
     pub async fn shutdown(self) {
         #[cfg(target_os = "linux")]
         if let Some(p2p) = self.p2p {
-            p2p.shutdown().await;
+            drop(p2p.stop);
+            let _ = p2p.task.await;
         }
-        #[cfg(windows)]
-        drop(self.p2p);
-        report_p2p(P2pState::Off);
+        if let Some(mdns) = self.mdns {
+            mdns.shutdown().await;
+        }
     }
+}
+
+/// The network announcement. The library's thread runs until it is told to stop, so dropping
+/// only its handle would leave the thread, its sockets and the old name behind.
+struct Mdns {
+    daemon: ServiceDaemon,
+    fullname: String,
+}
+
+impl Mdns {
+    /// Says goodbye on the network and waits (briefly) until that is sent.
+    async fn shutdown(self) {
+        if let Some(stopped) = self.close() {
+            let _ = tokio::time::timeout(Duration::from_millis(500), stopped.recv_async()).await;
+        }
+    }
+
+    fn close(&self) -> Option<mdns_sd::Receiver<mdns_sd::DaemonStatus>> {
+        let _ = self.daemon.unregister(&self.fullname);
+        self.daemon.shutdown().ok()
+    }
+}
+
+impl Drop for Mdns {
+    fn drop(&mut self) {
+        let _ = self.close();
+    }
+}
+
+/// Wi-Fi Direct advertising in the background: it starts without holding up the receiver, and
+/// tries again when Wi-Fi was off or wpa_supplicant wasn't ready yet.
+#[cfg(target_os = "linux")]
+struct P2pTask {
+    /// Dropping this ends the task, which then withdraws the announcement.
+    stop: tokio::sync::oneshot::Sender<()>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+#[cfg(target_os = "linux")]
+fn advertise_p2p(cfg: Config, host: String) -> P2pTask {
+    let (stop, mut stopped) = tokio::sync::oneshot::channel::<()>();
+    let task = tokio::spawn(async move {
+        let mut wait = Duration::from_secs(5);
+        let mut last_error = String::new();
+        loop {
+            // Never cut short: what was announced so far must be withdrawn again.
+            let started = match advertise_plan(&cfg, &host) {
+                Ok(plan) => crate::p2p_dbus::P2pAdvertiser::start(&cfg, plan).await,
+                Err(e) => Err(e),
+            };
+            match started {
+                Ok(p2p) => {
+                    report_p2p(P2pState::Advertising);
+                    let _ = (&mut stopped).await;
+                    p2p.shutdown().await;
+                    return;
+                }
+                Err(e) if crate::linux_setup::is_access_denied(&e) => {
+                    warn!(error = format!("{e:#}"), "Wi-Fi P2P advertising needs the one-time setup");
+                    report_p2p(P2pState::NeedsPermission);
+                    return;
+                }
+                Err(e) => {
+                    let error = format!("{e:#}");
+                    if error != last_error {
+                        warn!(%error, "Wi-Fi P2P advertising unavailable; phones and Win+K won't list this receiver");
+                        report_p2p(P2pState::Failed(error.clone()));
+                        last_error = error;
+                    }
+                }
+            }
+            tokio::select! {
+                _ = tokio::time::sleep(wait) => wait = (wait * 2).min(Duration::from_secs(60)),
+                _ = &mut stopped => return,
+            }
+        }
+    });
+    P2pTask { stop, task }
 }
 
 /// Whether PCs can find this receiver over Wi-Fi Direct (what Win+K needs).
@@ -59,6 +138,9 @@ static P2P_OBSERVER: OnceLock<P2pObserver> = OnceLock::new();
 pub fn on_p2p_state(f: impl Fn(P2pState) + Send + Sync + 'static) {
     let _ = P2P_OBSERVER.set(Box::new(f));
 }
+
+/// Rings when a phone's cast has ended, so its Wi-Fi Direct connection can be closed too.
+pub(crate) static DIRECT_ENDED: tokio::sync::Notify = tokio::sync::Notify::const_new();
 
 /// Where a phone that connected over Wi-Fi Direct is handed to the running engine.
 static DIRECT: std::sync::Mutex<Option<tokio::sync::mpsc::UnboundedSender<crate::engine::DirectSource>>> =
@@ -181,7 +263,7 @@ pub fn advertise_plan(cfg: &Config, host: &str) -> Result<AdvertisePlan> {
     })
 }
 
-pub async fn start(cfg: &Config) -> Result<Advertiser> {
+pub fn start(cfg: &Config) -> Result<Advertiser> {
     let host = advertised_host(cfg);
     if !disc::is_valid_host_name(&host) {
         anyhow::bail!("host name {host:?} cannot be used for MICE (needs ASCII, no spaces)");
@@ -195,53 +277,18 @@ pub async fn start(cfg: &Config) -> Result<Advertiser> {
         "discovery plan"
     );
 
-    if cfg.wifi.p2p_advertise {
-        report_p2p(P2pState::Starting);
-    } else {
-        report_p2p(P2pState::Off);
-    }
-
+    // Windows: LumaCast's own receiver (windows_own.rs) advertises and reports; Android: the helper.
     #[cfg(target_os = "linux")]
-    let p2p = if cfg.wifi.p2p_advertise {
-        match crate::p2p_dbus::P2pAdvertiser::start(cfg, plan).await {
-            Ok(p) => {
-                report_p2p(P2pState::Advertising);
-                Some(p)
-            }
-            Err(e) => {
-                warn!(error = format!("{e:#}"), "Wi-Fi P2P advertising unavailable; phones and Win+K won't list this receiver");
-                if crate::linux_setup::is_access_denied(&e) {
-                    report_p2p(P2pState::NeedsPermission);
-                } else {
-                    report_p2p(P2pState::Failed(format!("{e:#}")));
-                }
-                None
-            }
-        }
-    } else {
-        None
-    };
-    // Windows: windows_own.rs advertises through Windows' Miracast IE provider; apps
-    // can't add the Wi-Fi Display IE themselves (p2p_windows.rs).
-    #[cfg(windows)]
-    let p2p: Option<crate::p2p_windows::P2pAdvertiser> = {
-        let _ = plan;
-        None
-    };
-    #[cfg(not(any(target_os = "linux", windows)))]
-    if cfg.wifi.p2p_advertise {
-        let _ = plan;
-        info!("Wi-Fi P2P advertising is done by the platform helper here");
-    }
+    report_p2p(if cfg.wifi.p2p_advertise { P2pState::Starting } else { P2pState::Off });
 
     Ok(Advertiser {
-        _mdns: mdns,
-        #[cfg(any(target_os = "linux", windows))]
-        p2p,
+        mdns,
+        #[cfg(target_os = "linux")]
+        p2p: cfg.wifi.p2p_advertise.then(|| advertise_p2p(cfg.clone(), host)),
     })
 }
 
-fn publish_mdns(friendly_name: &str, host: &str) -> Result<ServiceDaemon> {
+fn publish_mdns(friendly_name: &str, host: &str) -> Result<Mdns> {
     let daemon = ServiceDaemon::new().context("starting mDNS responder")?;
     let props: HashMap<String, String> =
         [(disc::TXT_CONTAINER_ID.to_owned(), format!("{{{}}}", container_id(host)))].into_iter().collect();
@@ -256,9 +303,10 @@ fn publish_mdns(friendly_name: &str, host: &str) -> Result<ServiceDaemon> {
     )
     .context("building DNS-SD record")?
     .enable_addr_auto();
-    daemon.register(info).context("registering _display._tcp")?;
+    let mdns = Mdns { fullname: info.get_fullname().to_owned(), daemon };
+    mdns.daemon.register(info).context("registering _display._tcp")?;
     info!(%friendly_name, %host, port = mice::MICE_PORT, "published _display._tcp");
-    Ok(daemon)
+    Ok(mdns)
 }
 
 #[cfg(test)]
@@ -271,6 +319,30 @@ mod tests {
         assert_eq!(a, container_id("tv"));
         assert_eq!(a.len(), 36);
         assert_eq!(a, a.to_uppercase());
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn nothing_stays_behind_after_shutdown() {
+        let threads = || {
+            std::fs::read_dir("/proc/self/task")
+                .unwrap()
+                .filter_map(|t| std::fs::read_to_string(t.ok()?.path().join("comm")).ok())
+                .filter(|name| name.to_lowercase().starts_with("mdns"))
+                .count()
+        };
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(async {
+            for _ in 0..3 {
+                let mdns = publish_mdns("LumaCast test", "lumacast-test").unwrap();
+                // A thread names itself a moment after it starts.
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                assert_eq!(threads(), 1);
+                mdns.shutdown().await;
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                assert_eq!(threads(), 0);
+            }
+        });
     }
 
     #[test]

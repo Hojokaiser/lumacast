@@ -1049,7 +1049,15 @@ export component OnePage inherits Rectangle {
                         height: 0.8rem;
                         border-radius: self.width / 2;
                         background: root.status-error ? Theme.error : Theme.accent;
-                        opacity: root.status-error ? 1 : 0.6 + 0.4 * sin(animation-tick() / 1s * 180deg);
+                        // A slow pulse. In small steps: an animation would redraw the whole window
+                        // at the screen's full rate, all day, while LumaCast just waits.
+                        property <float> phase;
+                        opacity: root.status-error ? 1 : 0.6 + 0.4 * sin(phase * 180deg);
+                        Timer {
+                            interval: 80ms;
+                            running: !root.status-error;
+                            triggered => { parent.phase = mod(parent.phase + 0.08, 2); }
+                        }
                     }
                 }
                 Text {

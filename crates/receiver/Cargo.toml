@@ -21,6 +21,7 @@ mdns-sd.workspace = true
 uuid.workspace = true
 gethostname.workspace = true
 if-addrs = "0.13"
+socket2 = { version = "0.6", features = ["all"] }
 symphonia-codec-aac = "0.5"
 symphonia-core = "0.5"
 

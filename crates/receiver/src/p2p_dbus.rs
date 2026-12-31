@@ -23,7 +23,7 @@ use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 use zbus::{Connection, MatchRule, MessageStream, Proxy};
 
 use crate::config::{AdvertiseMode, Config};
-use crate::discovery::AdvertisePlan;
+use crate::discovery::{report_p2p, AdvertisePlan, P2pState};
 
 const SERVICE: &str = "fi.w1.wpa_supplicant1";
 const ROOT_PATH: &str = "/fi/w1/wpa_supplicant1";
@@ -41,6 +41,8 @@ pub struct P2pAdvertiser {
     /// Answers phones (classic Miracast) through NetworkManager.
     phones: tokio::task::JoinHandle<()>,
     owned_group_iface: Arc<StdMutex<Option<OwnedObjectPath>>>,
+    /// NetworkManager's connection to a phone, while there is one.
+    phone: crate::p2p_phones::ActivePhone,
     /// What we announced, to withdraw it at the end.
     wfd_ies: Vec<u8>,
 }
@@ -64,11 +66,19 @@ impl P2pAdvertiser {
         }
 
         let oper = oper_channel(&cfg.wifi.radio)?;
-        let p2p = apply_device_config(&conn, &interface, &plan, listen, oper).await?;
+        let p2p = match apply_device_config(&conn, &interface, &plan, listen, oper).await {
+            Ok(p2p) => p2p,
+            Err(e) => {
+                // Half announced is worse than not at all: phones would list a PC that can't answer.
+                let _ = stop_being_a_screen(&conn, &plan.wfd_ies).await;
+                return Err(e);
+            }
+        };
         info!(%interface, mode = ?cfg.wifi.advertise_mode, "Wi-Fi P2P advertising active");
 
         let readvertise = Arc::new(tokio::sync::Notify::new());
-        let phones = tokio::spawn(crate::p2p_phones::accept(conn.clone(), plan.wfd_ies.clone(), readvertise.clone()));
+        let phone = crate::p2p_phones::ActivePhone::default();
+        let phones = tokio::spawn(crate::p2p_phones::accept(conn.clone(), plan.wfd_ies.clone(), readvertise.clone(), phone.clone()));
         let owned_group_iface = Arc::new(StdMutex::new(None));
         let wfd_ies = plan.wfd_ies.clone();
         let task = match cfg.wifi.advertise_mode {
@@ -80,9 +90,10 @@ impl P2pAdvertiser {
                 tokio::spawn(async move {
                     // Re-apply periodically so a wpa_supplicant restart doesn't hide the receiver.
                     // NetworkManager also clears the WFD IEs after each phone connection.
+                    let mut failed = false;
                     loop {
                         tokio::select! {
-                            _ = tokio::time::sleep(REAPPLY_EVERY) => {}
+                            _ = tokio::time::sleep(if failed { REAPPLY_EVERY / 6 } else { REAPPLY_EVERY }) => {}
                             _ = readvertise.notified() => debug!("re-advertising after a Wi-Fi Direct connection"),
                         }
                         // The address changes when the PC moves between LAN and Wi-Fi.
@@ -90,8 +101,19 @@ impl P2pAdvertiser {
                             Ok(p) => plan = p,
                             Err(e) => warn!(error = format!("{e:#}"), "keeping the previous advertisement"),
                         }
-                        if let Err(e) = apply_device_config(&conn, &interface, &plan, listen, oper).await {
-                            warn!(error = format!("{e:#}"), "re-applying P2P advertisement failed");
+                        match apply_device_config(&conn, &interface, &plan, listen, oper).await {
+                            Ok(_) if failed => {
+                                failed = false;
+                                report_p2p(P2pState::Advertising);
+                            }
+                            Ok(_) => {}
+                            Err(e) => {
+                                warn!(error = format!("{e:#}"), "re-applying P2P advertisement failed");
+                                if !failed {
+                                    failed = true;
+                                    report_p2p(P2pState::Failed(format!("{e:#}")));
+                                }
+                            }
                         }
                     }
                 })
@@ -110,13 +132,17 @@ impl P2pAdvertiser {
             }
         };
 
-        Ok(Self { conn, interface, task, phones, owned_group_iface, wfd_ies })
+        Ok(Self { conn, interface, task, phones, owned_group_iface, phone, wfd_ies })
     }
 
     /// Stops advertising and removes a group we created.
     pub async fn shutdown(self) {
         self.task.abort();
         self.phones.abort();
+        // Until both are really gone, one of them could announce the PC again.
+        let _ = self.task.await;
+        let _ = self.phones.await;
+        crate::p2p_phones::disconnect(&self.conn, &self.phone).await;
         let owned = self.owned_group_iface.lock().unwrap().take();
         if let Some(group_iface) = owned {
             if let Ok(p) = p2p_proxy(&self.conn, group_iface).await {

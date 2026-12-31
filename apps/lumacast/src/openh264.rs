@@ -282,9 +282,10 @@ pub struct VideoDecoder {
     display: (u32, u32),
     fed: u64,
     decoded: u64,
+    ready: Option<Planes>,
 }
 
-// The decoder is only used from the media thread that created it.
+// The decoder is only used from one thread at a time: made by the engine, then moved to the video thread.
 unsafe impl Send for VideoDecoder {}
 
 /// The version of the OpenH264 that video would use now, if there is one.
@@ -310,7 +311,8 @@ pub fn library_version() -> Option<String> {
 /// Run as its own process, so a library that doesn't fit can't crash the running LumaCast.
 pub fn check_library(path: &std::path::Path) -> Result<()> {
     let mut decoder = VideoDecoder::with_library(Library::open_path(path)?, 64, 64)?;
-    if decoder.decode(include_bytes!("test-picture.h264"), true).is_none() {
+    decoder.decode(include_bytes!("test-picture.h264"));
+    if decoder.picture().is_none() {
         bail!("OpenH264 decoded no picture");
     }
     Ok(())
@@ -344,17 +346,18 @@ impl VideoDecoder {
                 bail!("OpenH264 couldn't start");
             }
             info!(width, height, "H.264 decoder ready (Cisco OpenH264)");
-            Ok(Self { decoder, destroy, _lib: lib, display: (width, height), fed: 0, decoded: 0 })
+            Ok(Self { decoder, destroy, _lib: lib, display: (width, height), fed: 0, decoded: 0, ready: None })
         }
     }
 
-    /// Decodes one H.264 frame; with `picture` false the result isn't turned into a picture
-    /// (the window still has the last one waiting), which saves most of the work per frame.
-    pub fn decode(&mut self, h264: &[u8], picture: bool) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
+    /// Decodes one H.264 frame. The result can then be fetched with [`Self::picture`]; leaving
+    /// it out when the window can't show it saves most of the work per frame.
+    pub fn decode(&mut self, h264: &[u8]) -> Decoded {
         self.fed += 1;
         if self.fed == 1 {
             info!(bytes = h264.len(), "first H.264 frame received");
         }
+        self.ready = None;
         let mut planes: [*mut c_uchar; 3] = [std::ptr::null_mut(); 3];
         // SAFETY: zeroed BufferInfo is a valid "nothing yet" value for the C struct.
         let mut info: BufferInfo = unsafe { std::mem::zeroed() };
@@ -366,17 +369,26 @@ impl VideoDecoder {
         if state != 0 && self.decoded == 0 && self.fed % 60 == 1 {
             warn!(state, "OpenH264 is waiting for a complete picture");
         }
-        if info.buffer_status != 1 || planes[0].is_null() {
-            return None;
+        let picture = info.buffer_status == 1 && planes.iter().all(|p| !p.is_null());
+        if picture {
+            self.decoded += 1;
+            let b = &info.system_buffer;
+            let size = |v: c_int| v.max(0) as usize;
+            self.ready = Some(Planes { planes, size: (size(b.width), size(b.height)), stride: (size(b.stride[0]), size(b.stride[1])) });
+            if self.decoded == 1 {
+                info!(fed = self.fed, size = ?(b.width, b.height), "first picture decoded");
+            }
         }
-        self.decoded += 1;
-        if !picture && self.decoded > 1 {
-            return None;
-        }
-        let b = &info.system_buffer;
-        let (w, h) = (b.width.max(0) as usize, b.height.max(0) as usize);
-        let (ys, uvs) = (b.stride[0].max(0) as usize, b.stride[1].max(0) as usize);
-        // SAFETY: OpenH264 returns three I420 planes of these strides and sizes.
+        // DECODING_STATE: a missing reference (2), a broken stream (4), a missing layer (8), no
+        // parameter sets (0x10) or a hidden error (0x20). All stay visible until a key frame.
+        Decoded { picture, damaged: state & 0x3E != 0 }
+    }
+
+    /// The last decoded frame as a picture, if the last [`Self::decode`] gave one.
+    pub fn picture(&self) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
+        let Planes { planes, size: (w, h), stride: (ys, uvs) } = self.ready.as_ref()?;
+        // SAFETY: OpenH264 returned three I420 planes of these strides and sizes; `ready` is
+        // cleared before the next decode call, so they are still valid.
         let (y, u, v) = unsafe {
             (
                 std::slice::from_raw_parts(planes[0], ys * h),
@@ -384,12 +396,22 @@ impl VideoDecoder {
                 std::slice::from_raw_parts(planes[2], uvs * h.div_ceil(2)),
             )
         };
-        let out = i420_to_rgba(y, u, v, ys, uvs, (w as u32, h as u32), self.display);
-        if self.decoded == 1 {
-            info!(fed = self.fed, size = ?(w, h), "first picture decoded");
-        }
-        out
+        i420_to_rgba(y, u, v, *ys, *uvs, (*w as u32, *h as u32), self.display)
     }
+}
+
+/// What came of one H.264 frame.
+pub struct Decoded {
+    pub picture: bool,
+    /// The picture shows (or will show) errors until the next key frame.
+    pub damaged: bool,
+}
+
+/// The decoder's last output; its memory belongs to OpenH264.
+struct Planes {
+    planes: [*mut c_uchar; 3],
+    size: (usize, usize),
+    stride: (usize, usize),
 }
 
 impl Drop for VideoDecoder {
@@ -427,25 +449,14 @@ pub fn i420_to_rgba(
     }
     let mut out = SharedPixelBuffer::<Rgba8Pixel>::new(width as u32, height as u32);
     let pixels = out.make_mut_bytes();
-    // Split the picture into bands (an even number of rows each) and convert them in parallel.
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).clamp(1, 4);
-    let band = height.div_ceil(threads).next_multiple_of(2).max(2);
-    std::thread::scope(|scope| {
-        for (i, chunk) in pixels.chunks_mut(band * width * 4).enumerate() {
-            let first = i * band;
-            scope.spawn(move || {
-                for (r, out_row) in chunk.chunks_mut(width * 4).enumerate() {
-                    let row = first + r;
-                    lumacast_pixels::i420_row_to_rgba(
-                        &y_plane[row * y_stride..row * y_stride + width],
-                        &u_plane[(row / 2) * uv_stride..],
-                        &v_plane[(row / 2) * uv_stride..],
-                        out_row,
-                    );
-                }
-            });
-        }
-    });
+    for (row, out_row) in pixels.chunks_exact_mut(width * 4).enumerate() {
+        lumacast_pixels::i420_row_to_rgba(
+            &y_plane[row * y_stride..row * y_stride + width],
+            &u_plane[(row / 2) * uv_stride..],
+            &v_plane[(row / 2) * uv_stride..],
+            out_row,
+        );
+    }
     Some(out)
 }
 
@@ -464,8 +475,8 @@ mod tests {
     }
 
     #[test]
-    fn i420_bands_cover_every_row() {
-        // 6x7 picture: rows split into bands must all be converted.
+    fn i420_covers_every_row() {
+        // 6x7 picture: odd sizes too.
         let y = vec![235u8; 6 * 7];
         let uv = vec![128u8; 3 * 4];
         let rgba = i420_to_rgba(&y, &uv, &uv, 6, 3, (6, 7), (6, 7)).unwrap();

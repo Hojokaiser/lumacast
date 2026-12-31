@@ -8,9 +8,11 @@
 //!
 //! Windows and Linux use the same code: LumaCast receives and decodes everything itself.
 
+use std::collections::VecDeque;
+use std::io::ErrorKind;
 use std::net::UdpSocket;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -41,9 +43,159 @@ impl OwnMedia {
 struct Playing {
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
+    video: Option<Arc<VideoQueue>>,
+    failed: Arc<Mutex<Option<String>>>,
 }
 
-impl MediaSession for Playing {}
+impl MediaSession for Playing {
+    fn needs_key_frame(&self) -> bool {
+        self.video.as_ref().is_some_and(|v| v.ask_for_key_frame(Instant::now()))
+    }
+
+    fn failed(&self) -> Option<String> {
+        self.failed.lock().unwrap().clone()
+    }
+}
+
+/// H.264 frames on their way from the network thread to the video thread. The network thread
+/// never waits for the decoder, so on a slow PC the sound goes on and no packets are lost.
+#[derive(Default)]
+struct VideoQueue {
+    inner: Mutex<Waiting>,
+    changed: Condvar,
+}
+
+#[derive(Default)]
+struct Waiting {
+    frames: VecDeque<Vec<u8>>,
+    bytes: usize,
+    ended: bool,
+    /// Frames are left out until the next key frame.
+    skipping: bool,
+    /// The picture has errors that only a key frame repairs, and how often we asked for one.
+    damaged: bool,
+    asked: u8,
+    last_asked: Option<Instant>,
+}
+
+/// About a second of video: further behind than this, catching up means skipping.
+const MAX_WAITING: usize = 60;
+const MAX_WAITING_BYTES: usize = 16 * 1024 * 1024;
+/// Key frames are large, so on bad Wi-Fi asking too often makes things worse.
+const ASK_EVERY: Duration = Duration::from_secs(2);
+const MAX_ASKED: u8 = 5;
+
+/// Whether an H.264 frame starts afresh (contains an IDR picture).
+fn is_key_frame(h264: &[u8]) -> bool {
+    h264.windows(4).any(|w| w[..3] == [0, 0, 1] && w[3] & 0x1F == 5)
+}
+
+impl VideoQueue {
+    fn push(&self, frame: Vec<u8>) {
+        let mut q = self.inner.lock().unwrap();
+        if q.frames.len() >= MAX_WAITING || q.bytes >= MAX_WAITING_BYTES {
+            info!(frames = q.frames.len(), "the decoder is behind: skipping to the next key frame");
+            q.frames.clear();
+            q.bytes = 0;
+            q.skipping = true;
+            q.damage();
+        }
+        if q.skipping {
+            if !is_key_frame(&frame) {
+                return;
+            }
+            q.skipping = false;
+        }
+        q.bytes += frame.len();
+        q.frames.push_back(frame);
+        drop(q);
+        self.changed.notify_one();
+    }
+
+    /// The next frame; None after `wait` without one. `ended` tells whether to stop.
+    fn next(&self, wait: Option<Duration>) -> (Option<Vec<u8>>, bool) {
+        let mut q = self.inner.lock().unwrap();
+        while q.frames.is_empty() && !q.ended {
+            match wait {
+                None => q = self.changed.wait(q).unwrap(),
+                Some(wait) => {
+                    q = self.changed.wait_timeout(q, wait).unwrap().0;
+                    break;
+                }
+            }
+        }
+        if q.ended {
+            return (None, true);
+        }
+        let frame = q.frames.pop_front();
+        q.bytes -= frame.as_ref().map_or(0, Vec::len);
+        (frame, false)
+    }
+
+    fn end(&self) {
+        self.inner.lock().unwrap().ended = true;
+        self.changed.notify_all();
+    }
+
+    fn set_damaged(&self) {
+        self.inner.lock().unwrap().damage();
+    }
+
+    fn repaired(&self) {
+        let mut q = self.inner.lock().unwrap();
+        q.damaged = false;
+        q.asked = 0;
+    }
+
+    fn ask_for_key_frame(&self, now: Instant) -> bool {
+        let mut q = self.inner.lock().unwrap();
+        if !q.damaged || q.last_asked.is_some_and(|t| now.duration_since(t) < ASK_EVERY) {
+            return false;
+        }
+        q.last_asked = Some(now);
+        q.asked += 1;
+        if q.asked >= MAX_ASKED {
+            // This source doesn't answer; the next damage asks again.
+            q.damaged = false;
+            q.asked = 0;
+        }
+        true
+    }
+}
+
+impl Waiting {
+    fn damage(&mut self) {
+        self.damaged = true;
+    }
+}
+
+/// Decodes and shows video until the queue ends.
+fn show_video(mut decoder: VideoDecoder, queue: &VideoQueue, on_frame: &FrameSink) {
+    // A decoded picture the window had no time for yet. It is shown as soon as there is, so
+    // what stands on the screen is always the newest.
+    let mut unseen = false;
+    loop {
+        let (frame, ended) = queue.next(unseen.then_some(Duration::from_millis(5)));
+        if ended {
+            return;
+        }
+        if let Some(frame) = frame {
+            let decoded = decoder.decode(&frame);
+            unseen = decoded.picture;
+            if decoded.damaged {
+                queue.set_damaged();
+            } else if decoded.picture && is_key_frame(&frame) {
+                queue.repaired();
+            }
+        }
+        if unseen && crate::app::window_wants_picture() {
+            unseen = false;
+            if let Some(picture) = decoder.picture() {
+                on_frame(picture);
+            }
+        }
+    }
+}
 
 impl Drop for Playing {
     fn drop(&mut self) {
@@ -77,25 +229,41 @@ impl MediaBackend for OwnMedia {
             None => None,
         };
         let stop = Arc::new(AtomicBool::new(false));
-        let on_frame = self.on_frame.clone();
-        let running = stop.clone();
-        let thread = std::thread::Builder::new().name("lumacast-media".into()).spawn(move || {
+        let failed: Arc<Mutex<Option<String>>> = Arc::default();
+        let queue = decoder.is_some().then(Arc::<VideoQueue>::default);
+        // Made first: if a thread can't start, dropping this ends the other.
+        let mut playing = Playing { stop: stop.clone(), thread: None, video: queue.clone(), failed: failed.clone() };
+        let video_thread = match (decoder, queue.clone()) {
+            (Some(decoder), Some(queue)) => {
+                let on_frame = self.on_frame.clone();
+                Some(std::thread::Builder::new().name("lumacast-video".into()).spawn(move || show_video(decoder, &queue, &on_frame))?)
+            }
+            _ => None,
+        };
+        playing.thread = Some(std::thread::Builder::new().name("lumacast-media".into()).spawn(move || {
             #[cfg(windows)]
             // SAFETY: COM for this thread (WASAPI), balanced below.
             let com = unsafe {
                 windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED)
             };
-            if let Err(e) = play(socket, decoder, audio, wait, on_frame, &running) {
+            if let Err(e) = play(socket, queue.as_deref(), audio, wait, &stop) {
                 error!(error = format!("{e:#}"), "playback stopped");
+                *failed.lock().unwrap() = Some(format!("{e:#}"));
             }
             #[cfg(windows)]
             if com.is_ok() {
                 // SAFETY: balanced with the call above.
                 unsafe { windows::Win32::System::Com::CoUninitialize() };
             }
-        })?;
+            if let Some(queue) = queue {
+                queue.end();
+            }
+            if let Some(video) = video_thread {
+                let _ = video.join();
+            }
+        })?);
         info!(?video, audio, latency_ms = wait.as_millis() as u64, "playback started");
-        Ok(Box::new(Playing { stop, thread: Some(thread) }))
+        Ok(Box::new(playing))
     }
 }
 
@@ -136,79 +304,96 @@ fn bind_rtp(port: u16) -> Result<UdpSocket> {
     Ok(socket)
 }
 
-fn play(
-    socket: UdpSocket,
-    mut video: Option<VideoDecoder>,
-    audio: bool,
-    wait: Duration,
-    on_frame: FrameSink,
-    stopping: &AtomicBool,
-) -> Result<()> {
-    let mut sound: Option<AudioOut> = None;
-    let mut sound_failed = !audio;
-    let mut aac = lumacast_receiver::aac::AacLc::new();
+fn play(socket: UdpSocket, video: Option<&VideoQueue>, audio: bool, wait: Duration, stopping: &AtomicBool) -> Result<()> {
+    let mut sound = audio.then(|| Sound::new(wait));
     let mut reorder = Reorder::new(wait);
     let mut demux = Demuxer::new();
     let mut packet = vec![0u8; 65_536];
-    while !stopping.load(Ordering::Relaxed) {
-        let ready = match socket.recv(&mut packet) {
-            Ok(n) => reorder.push(&packet[..n], Instant::now()),
-            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {
-                reorder.poll(Instant::now())
+    let mut play = |rtp: &[u8]| {
+        for frame in demux.push_rtp(rtp) {
+            match (frame.kind, video, &mut sound) {
+                (StreamKind::H264, Some(video), _) => video.push(frame.data),
+                (StreamKind::Lpcm | StreamKind::Aac, _, Some(sound)) => sound.play(frame.kind, &frame.data),
+                _ => {}
             }
+        }
+    };
+    while !stopping.load(Ordering::Relaxed) {
+        match socket.recv(&mut packet) {
+            Ok(n) => reorder.push(&packet[..n], Instant::now(), &mut play),
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => reorder.poll(Instant::now(), &mut play),
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
             Err(e) => return Err(e.into()),
-        };
-        for rtp in ready {
-            for frame in demux.push_rtp(&rtp) {
-                match frame.kind {
-                    StreamKind::H264 => {
-                        let show = crate::app::window_wants_picture();
-                        if let Some(rgba) = video.as_mut().and_then(|v| v.decode(&frame.data, show)) {
-                            on_frame(rgba);
-                        }
-                    }
-                    StreamKind::Lpcm | StreamKind::Aac if !sound_failed => {
-                        let (rate, channels, samples) = if frame.kind == StreamKind::Aac {
-                            match aac.decode(&frame.data) {
-                                Ok(decoded) => decoded,
-                                Err(e) => {
-                                    warn!(error = format!("{e:#}"), "AAC sound skipped");
-                                    continue;
-                                }
-                            }
-                        } else {
-                            (LPCM_RATE, LPCM_CHANNELS, lpcm_samples(&frame.data))
-                        };
-                        if samples.is_empty() {
-                            continue;
-                        }
-                        if sound.as_ref().is_some_and(|s| s.format != (rate, channels)) {
-                            sound = None;
-                        }
-                        if sound.is_none() {
-                            match AudioOut::new(rate, channels, wait) {
-                                Ok(a) => sound = Some(a),
-                                Err(e) => {
-                                    warn!(error = format!("{e:#}"), "no sound");
-                                    sound_failed = true;
-                                    continue;
-                                }
-                            }
-                        }
-                        if let Some(out) = &mut sound {
-                            if let Err(e) = out.play(&samples) {
-                                warn!(error = format!("{e:#}"), "sound stopped");
-                                sound = None;
-                                sound_failed = true;
-                            }
-                        }
-                    }
-                    _ => {}
-                }
+        }
+        if reorder.take_lost() {
+            if let Some(video) = video {
+                video.set_damaged();
             }
         }
     }
     Ok(())
+}
+
+/// The sound of a cast. A lost output (headphones unplugged, sound server restarted) is opened
+/// again a few seconds later.
+struct Sound {
+    wait: Duration,
+    aac: lumacast_receiver::aac::AacLc,
+    out: Option<AudioOut>,
+    retry_at: Option<Instant>,
+    /// Said once per cast, not for every frame.
+    warned: bool,
+}
+
+const SOUND_RETRY: Duration = Duration::from_secs(3);
+
+impl Sound {
+    fn new(wait: Duration) -> Self {
+        Self { wait, aac: lumacast_receiver::aac::AacLc::new(), out: None, retry_at: None, warned: false }
+    }
+
+    fn play(&mut self, kind: StreamKind, data: &[u8]) {
+        if self.retry_at.is_some_and(|t| Instant::now() < t) {
+            return;
+        }
+        let (rate, channels, samples) = if kind == StreamKind::Aac {
+            match self.aac.decode(data) {
+                Ok(decoded) => decoded,
+                Err(e) => {
+                    if !std::mem::replace(&mut self.warned, true) {
+                        warn!(error = format!("{e:#}"), "AAC sound skipped");
+                    }
+                    return;
+                }
+            }
+        } else {
+            (LPCM_RATE, LPCM_CHANNELS, lpcm_samples(data))
+        };
+        if samples.is_empty() {
+            return;
+        }
+        if self.out.as_ref().is_some_and(|s| s.format != (rate, channels)) {
+            self.out = None;
+        }
+        let played = match &mut self.out {
+            Some(out) => out.play(&samples),
+            None => AudioOut::new(rate, channels, self.wait).and_then(|mut out| {
+                out.play(&samples)?;
+                self.out = Some(out);
+                Ok(())
+            }),
+        };
+        match played {
+            Ok(()) => self.retry_at = None,
+            Err(e) => {
+                if self.retry_at.is_none() {
+                    warn!(error = format!("{e:#}"), "no sound; trying again");
+                }
+                self.out = None;
+                self.retry_at = Some(Instant::now() + SOUND_RETRY);
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------- sound: Windows (WASAPI)
@@ -278,7 +463,7 @@ impl AudioOut {
         let frames_in = samples.len() / channels;
         // SAFETY: the render buffer is released with the number of frames written.
         unsafe {
-            let padding = self.client.GetCurrentPadding().unwrap_or(self.buffer_frames);
+            let padding = self.client.GetCurrentPadding().context("the sound output is gone")?;
             let frames = frames_in.min(self.buffer_frames.saturating_sub(padding) as usize);
             if frames > 0 {
                 let dst = self.render.GetBuffer(frames as u32)?;
@@ -483,6 +668,42 @@ impl AudioOut {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    const KEY: [u8; 6] = [0, 0, 0, 1, 0x65, 1];
+    const DELTA: [u8; 6] = [0, 0, 0, 1, 0x41, 1];
+
+    #[test]
+    fn a_slow_decoder_skips_to_the_next_key_frame() {
+        let q = VideoQueue::default();
+        let now = Instant::now();
+        q.push(KEY.to_vec());
+        assert!(!q.ask_for_key_frame(now));
+        for _ in 0..MAX_WAITING {
+            q.push(DELTA.to_vec());
+        }
+        assert!(q.next(Some(Duration::ZERO)).0.is_none(), "the backlog is gone, and deltas are no use");
+        assert!(q.ask_for_key_frame(now));
+        assert!(!q.ask_for_key_frame(now + Duration::from_millis(500)), "not too often");
+        assert!(q.ask_for_key_frame(now + ASK_EVERY));
+        q.push(KEY.to_vec());
+        q.push(DELTA.to_vec());
+        assert_eq!(q.next(None).0.unwrap(), KEY);
+        assert_eq!(q.next(None).0.unwrap(), DELTA);
+        q.repaired();
+        assert!(!q.ask_for_key_frame(now + ASK_EVERY * 2));
+        q.end();
+        assert!(q.next(None).1);
+    }
+
+    #[test]
+    fn a_source_that_never_answers_is_left_alone() {
+        let q = VideoQueue::default();
+        q.set_damaged();
+        let now = Instant::now();
+        assert_eq!((0..20).filter(|i| q.ask_for_key_frame(now + ASK_EVERY * *i)).count(), usize::from(MAX_ASKED));
+    }
+
     #[test]
     fn lpcm_frames_are_whole() {
         assert_eq!(lumacast_receiver::ts::lpcm_samples(&[0xA0, 6, 0, 0x11, 0, 1, 0, 2]).len() % 2, 0);
