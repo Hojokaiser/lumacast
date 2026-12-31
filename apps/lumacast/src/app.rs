@@ -33,6 +33,15 @@ fn with_controller(f: impl FnOnce(&Rc<Controller>)) {
     }
 }
 
+/// A picture is waiting for the window. The media thread then decodes the next H.264 frame
+/// (it needs it for the frames after it) but skips turning it into a picture nobody would see.
+static PICTURE_WAITING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// True when the window has taken the last picture and can show a new one.
+pub fn window_wants_picture() -> bool {
+    !PICTURE_WAITING.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// A frame sink that hands frames to the UI thread.
 pub fn frame_sink() -> FrameSink {
     // Only the newest picture waits for the window. One that arrives before the window took the
@@ -40,9 +49,11 @@ pub fn frame_sink() -> FrameSink {
     let next: Arc<Mutex<Option<SharedPixelBuffer<Rgba8Pixel>>>> = Arc::default();
     Arc::new(move |buffer| {
         if next.lock().unwrap().replace(buffer).is_none() {
+            PICTURE_WAITING.store(true, std::sync::atomic::Ordering::Relaxed);
             let next = next.clone();
             let _ = slint::invoke_from_event_loop(move || {
                 let buffer = next.lock().unwrap().take();
+                PICTURE_WAITING.store(false, std::sync::atomic::Ordering::Relaxed);
                 if let Some(buffer) = buffer {
                     with_controller(|c| c.show_frame(buffer));
                 }
@@ -774,9 +785,16 @@ pub fn run(platform: Platform, config_path: PathBuf, media: Arc<dyn MediaBackend
     slint::run_event_loop()?;
     window.hide()?;
 
+    // Stop receiving and withdraw the announcement. If something (say a sound server that doesn't
+    // answer) still holds on after a few seconds, leave anyway: a closed window must mean a
+    // closed LumaCast, with nothing left running in the background.
     let engine = controller.engine.lock().unwrap().take();
     if let Some(engine) = engine {
-        controller.rt.block_on(engine.stop());
+        let stopped = controller.rt.block_on(async { tokio::time::timeout(Duration::from_secs(3), engine.stop()).await });
+        if stopped.is_err() {
+            warn!("still stopping after 3 s: leaving anyway");
+            std::process::exit(0);
+        }
     }
     Ok(())
 }

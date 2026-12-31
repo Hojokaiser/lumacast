@@ -162,7 +162,8 @@ fn play(
             for frame in demux.push_rtp(&rtp) {
                 match frame.kind {
                     StreamKind::H264 => {
-                        if let Some(rgba) = video.as_mut().and_then(|v| v.decode(&frame.data)) {
+                        let show = crate::app::window_wants_picture();
+                        if let Some(rgba) = video.as_mut().and_then(|v| v.decode(&frame.data, show)) {
                             on_frame(rgba);
                         }
                     }
@@ -312,15 +313,20 @@ impl Drop for AudioOut {
     fn drop(&mut self) {
         self.stopping.store(true, Ordering::Relaxed);
         self.queue = None;
-        let stream = self.stream.lock().unwrap();
-        if *stream != 0 {
-            if let Some(api) = pulse::api() {
-                let mut code = 0;
-                // SAFETY: the stream is valid while the lock is held (the writer frees it under the
-                // same lock). Emptying it releases a write that waits for room.
-                unsafe { (api.flush)(*stream as *mut std::ffi::c_void, &mut code) };
+        // Emptying the stream releases a write that waits for room. It is done on a short-lived
+        // thread, so a sound server that doesn't answer can't hold up the end of a cast.
+        let stream = self.stream.clone();
+        let _ = std::thread::Builder::new().name("lumacast-sound-end".into()).spawn(move || {
+            let stream = stream.lock().unwrap();
+            if *stream != 0 {
+                if let Some(api) = pulse::api() {
+                    let mut code = 0;
+                    // SAFETY: the stream is valid while the lock is held (the writer frees it
+                    // only after clearing it under the same lock).
+                    unsafe { (api.flush)(*stream as *mut std::ffi::c_void, &mut code) };
+                }
             }
-        }
+        });
     }
 }
 
@@ -400,32 +406,10 @@ mod pulse {
 
 #[cfg(not(windows))]
 impl AudioOut {
+    /// Returns at once. The sound thread connects to PulseAudio itself: a sound server that
+    /// doesn't answer then holds up only the sound, never the picture or closing LumaCast.
     fn new(rate: u32, channels: u16, wait: Duration) -> Result<Self> {
         let api = pulse::api().ok_or_else(|| anyhow::anyhow!("no PulseAudio or PipeWire (libpulse-simple.so.0)"))?;
-        let spec = pulse::SampleSpec { format: 3, rate, channels: channels as u8 };
-        // Keep about as much sound buffered as the latency setting, at least 40 ms.
-        let bytes_per_ms = rate * u32::from(channels) * 2 / 1000;
-        let target = bytes_per_ms * (wait.as_millis() as u32).max(40);
-        let attr = pulse::BufferAttr { maxlength: u32::MAX, tlength: target, prebuf: u32::MAX, minreq: u32::MAX, fragsize: u32::MAX };
-        let mut code = 0;
-        // SAFETY: all pointers are valid for the call; NULL server/device = the defaults.
-        let stream = unsafe {
-            (api.new)(
-                std::ptr::null(),
-                c"LumaCast".as_ptr(),
-                1, // PA_STREAM_PLAYBACK
-                std::ptr::null(),
-                c"Miracast sound".as_ptr(),
-                &spec,
-                std::ptr::null(),
-                &attr,
-                &mut code,
-            )
-        };
-        if stream.is_null() {
-            anyhow::bail!("PulseAudio: {}", pulse::error(&api, code));
-        }
-        info!(rate, channels, "audio output ready (PulseAudio)");
         // A few frames of slack; when the sound card is slower than the source, frames are
         // dropped instead of letting the delay grow.
         let (queue, frames) = std::sync::mpsc::sync_channel::<Vec<i16>>(6);
@@ -433,11 +417,36 @@ impl AudioOut {
         let failing = failed.clone();
         let stopping = Arc::new(AtomicBool::new(false));
         let stop = stopping.clone();
-        let raw = stream as usize;
-        let stream = Arc::new(std::sync::Mutex::new(raw));
+        let stream = Arc::new(std::sync::Mutex::new(0usize));
         let owned = stream.clone();
         std::thread::Builder::new().name("lumacast-sound".into()).spawn(move || {
-            let raw = raw as *mut std::ffi::c_void;
+            let spec = pulse::SampleSpec { format: 3, rate, channels: channels as u8 };
+            // Keep about as much sound buffered as the latency setting, at least 40 ms.
+            let bytes_per_ms = rate * u32::from(channels) * 2 / 1000;
+            let target = bytes_per_ms * (wait.as_millis() as u32).max(40);
+            let attr = pulse::BufferAttr { maxlength: u32::MAX, tlength: target, prebuf: u32::MAX, minreq: u32::MAX, fragsize: u32::MAX };
+            let mut code = 0;
+            // SAFETY: all pointers are valid for the call; NULL server/device = the defaults.
+            let raw = unsafe {
+                (api.new)(
+                    std::ptr::null(),
+                    c"LumaCast".as_ptr(),
+                    1, // PA_STREAM_PLAYBACK
+                    std::ptr::null(),
+                    c"Miracast sound".as_ptr(),
+                    &spec,
+                    std::ptr::null(),
+                    &attr,
+                    &mut code,
+                )
+            };
+            if raw.is_null() {
+                warn!(error = pulse::error(api, code), "no sound");
+                failing.store(true, Ordering::Relaxed);
+                return;
+            }
+            info!(rate, channels, "audio output ready (PulseAudio)");
+            *owned.lock().unwrap() = raw as usize;
             for samples in frames {
                 if stop.load(Ordering::Relaxed) {
                     break;
@@ -446,15 +455,16 @@ impl AudioOut {
                 // SAFETY: valid stream (freed only below); the buffer outlives the call.
                 let rc = unsafe { (api.write)(raw, samples.as_ptr().cast(), samples.len() * 2, &mut code) };
                 if rc < 0 {
-                    warn!(error = pulse::error(&api, code), "sound stopped");
+                    warn!(error = pulse::error(api, code), "sound stopped");
                     failing.store(true, Ordering::Relaxed);
                     break;
                 }
             }
             let mut stream = owned.lock().unwrap();
-            // SAFETY: freed once, after the last write, under the lock `AudioOut::drop` uses.
-            unsafe { (api.free)(raw) };
             *stream = 0;
+            // SAFETY: freed once, after the last write; `AudioOut::drop` only uses it under the
+            // lock while it is still set.
+            unsafe { (api.free)(raw) };
         })?;
         Ok(Self { format: (rate, channels), queue: Some(queue), failed, stopping, stream })
     }

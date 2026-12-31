@@ -129,9 +129,14 @@ async fn main() -> Result<()> {
     .await?;
     rtsp.answer(&[("Session", "6B8B4567".into())]).await?;
 
+    // FAKE_VIDEO=1920x1080@60 and FAKE_PATTERN=ball (any videotestsrc pattern) for load tests.
+    let video = std::env::var("FAKE_VIDEO").unwrap_or_else(|_| "1280x720@30".into());
+    let (size, fps) = video.split_once('@').unwrap_or((video.as_str(), "30"));
+    let (width, height) = size.split_once('x').unwrap_or(("1280", "720"));
+    let pattern = std::env::var("FAKE_PATTERN").unwrap_or_else(|_| "smpte".into());
     let pipeline = format!(
-        "videotestsrc is-live=true pattern=smpte ! video/x-raw,width=1280,height=720,framerate=30/1 \
-         ! timeoverlay font-desc=\"Sans 36\" ! x264enc tune=zerolatency speed-preset=ultrafast key-int-max=30 \
+        "videotestsrc is-live=true pattern={pattern} ! video/x-raw,width={width},height={height},framerate={fps}/1 \
+         ! timeoverlay font-desc=\"Sans 36\" ! x264enc tune=zerolatency speed-preset=ultrafast key-int-max=60 bitrate=8000 \
          ! video/x-h264,profile=constrained-baseline ! mpegtsmux name=mux alignment=7 \
          ! rtpmp2tpay ! udpsink host={host} port={rtp_port} \
          audiotestsrc is-live=true volume=0.05 ! audio/x-raw,rate=48000,channels=2 ! audioconvert ! avenc_aac ! aacparse ! mux."

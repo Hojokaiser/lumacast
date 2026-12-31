@@ -310,7 +310,7 @@ pub fn library_version() -> Option<String> {
 /// Run as its own process, so a library that doesn't fit can't crash the running LumaCast.
 pub fn check_library(path: &std::path::Path) -> Result<()> {
     let mut decoder = VideoDecoder::with_library(Library::open_path(path)?, 64, 64)?;
-    if decoder.decode(include_bytes!("test-picture.h264")).is_none() {
+    if decoder.decode(include_bytes!("test-picture.h264"), true).is_none() {
         bail!("OpenH264 decoded no picture");
     }
     Ok(())
@@ -348,7 +348,9 @@ impl VideoDecoder {
         }
     }
 
-    pub fn decode(&mut self, h264: &[u8]) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
+    /// Decodes one H.264 frame; with `picture` false the result isn't turned into a picture
+    /// (the window still has the last one waiting), which saves most of the work per frame.
+    pub fn decode(&mut self, h264: &[u8], picture: bool) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
         self.fed += 1;
         if self.fed == 1 {
             info!(bytes = h264.len(), "first H.264 frame received");
@@ -368,6 +370,9 @@ impl VideoDecoder {
             return None;
         }
         self.decoded += 1;
+        if !picture && self.decoded > 1 {
+            return None;
+        }
         let b = &info.system_buffer;
         let (w, h) = (b.width.max(0) as usize, b.height.max(0) as usize);
         let (ys, uvs) = (b.stride[0].max(0) as usize, b.stride[1].max(0) as usize);
