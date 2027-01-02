@@ -44,17 +44,11 @@ Versions are named after their build time: `2026.12.16.06.22` was built on 16 De
 Protected video (HDCP, used by many streaming services) is not supported and shows black.
 
 > [!WARNING]
-> **The Android app doesn't work as a receiver, and there's nothing to buy to fix it.**
-> LumaCast is free. Android only lets an app receive Miracast from phones or Win + K if the
-> app is certified (signed) by the TV's maker, or the device is rooted. LumaCast can't get that
-> certification, so the Android app (`lumacast-2026.12.16.10.01-android-does-not-work.apk`) is only included for people
-> who want to experiment. Android development has stopped.
+> **LumaCast can't receive on Android, and there's nothing to buy to fix it.**
+> Android only lets an app receive Miracast from phones or Win + K if the app is certified
+> (signed) by the TV's maker, or the device is rooted. LumaCast can't get that certification,
+> so there is no Android download, and Android development has stopped.
 >
-> **Why it isn't on Google Play:** an app that can't do its main job without the TV maker's
-> certification or root would only disappoint people, and publishing it would cost a store fee
-> for something that can't work. So the APK and its code stay here on GitHub only.
->
-> The only thing it did: receive from a Linux PC over the network (tested on a Mi Box S at 1080p).
 > The code stays in `apps/lumacast/android` and `packaging/android`, and forks are welcome.
 
 ## Features

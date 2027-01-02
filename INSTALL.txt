@@ -97,13 +97,10 @@ On its first start it downloads Cisco's OpenH264 video decoder once (Cisco pays 
 fees, so nobody has to pay anything). Not yet confirmed on a real PC: see WINDOWS-TEST.txt.
 
 
-ANDROID TV OR TV BOX     lumacast-2026.12.16.10.01-android-does-not-work.apk
-------------------------------------------------------------------------
-DOES NOT WORK. Phones and Win + K can't cast to an Android TV or box: Android only allows
-this for apps certified by the TV's maker, or on a rooted device. LumaCast is free, and
-there is nothing you can buy or pay for that changes this. The file is only included for
-people who want to experiment. It can receive from a Linux PC over the network.
-It is not on Google Play for the same reason: it can't do its main job there.
+ANDROID TV OR TV BOX
+--------------------
+Not available. Android only lets apps certified by the TV's maker receive a cast from phones
+or Win + K, or apps on a rooted device. Nothing you can buy or pay for changes this.
 
 
 UPDATING
