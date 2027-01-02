@@ -40,7 +40,7 @@ The UI logic (screens, remote-control focus, Wi-Fi rules) is plain Rust in
 |---|---|
 | Linux | Flatpak (`1-`, `2-`, `3-lumacast-<version>.flatpak`) and AppImage (`lumacast-<version>-linux.AppImage`) |
 | Windows | Setup (`-windows-setup.exe`), portable (`-windows-portable.exe`), PortableApps.com (`LumaCastPortable_<version>_English.paf.exe`) and Microsoft Store (`-windows-store.msix`) |
-| Android TV | APK (`lumacast-2026.12.16.10.01-android-does-not-work.apk`), on hold |
+| Android TV | No download: Android does not let it receive casts. Code only, on hold |
 
 `dist/` holds only these packages. `lumacastd` and the `cargo` commands below are for development.
 
